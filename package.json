@@ -11,6 +11,10 @@
     "start": "node dist/server.js",
     "desktop": "node scripts/desktop.mjs run",
     "desktop:build": "node scripts/desktop.mjs build",
+    "desktop:installer": "node scripts/desktop.mjs installer",
+    "code-oss": "node scripts/code-oss.mjs run",
+    "code-oss:build": "node scripts/code-oss.mjs build",
+    "setup": "node scripts/setup.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

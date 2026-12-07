@@ -1,0 +1,26 @@
+{
+  "nameShort": "Veriq Code",
+  "nameLong": "Veriq Code (Code-OSS Fork)",
+  "applicationName": "veriq-code",
+  "dataFolderName": ".veriq-code",
+  "win32MutexName": "veriqcode",
+  "licenseName": "MIT",
+  "licenseUrl": "https://github.com/apilbhandarimss/Veriq/blob/main/LICENSE",
+  "win32DirName": "Veriq Code",
+  "win32NameVersion": "Veriq Code",
+  "win32RegValueName": "VeriqCode",
+  "win32AppUserModelId": "dev.veriq.code",
+  "win32ShellNameShort": "V&eriq Code",
+  "darwinBundleIdentifier": "dev.veriq.code",
+  "linuxIconName": "veriq-code",
+  "reportIssueUrl": "https://github.com/apilbhandarimss/Veriq/issues",
+  "urlProtocol": "veriq-code",
+  "enableTelemetry": false,
+  "extensionsGallery": {
+    "serviceUrl": "https://open-vsx.org/vscode/gallery",
+    "itemUrl": "https://open-vsx.org/vscode/item",
+    "resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+    "controlUrl": "",
+    "recommendationsUrl": ""
+  }
+}

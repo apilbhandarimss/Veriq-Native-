@@ -2,10 +2,12 @@
   "name": "veriq-desktop",
   "version": "0.1.0",
   "description": "Standalone Electron desktop shell for Veriq IDE (offline-first, Discord/VS Code style)",
+  "author": "Veriq",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "dist:installer": "electron-builder --win nsis --linux AppImage deb --mac dmg"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -15,6 +17,7 @@
     "appId": "dev.veriq.ide",
     "productName": "Veriq",
     "asar": true,
+    "compression": "store",
     "directories": {
       "output": "../dist-desktop"
     },
@@ -33,8 +36,15 @@
       "category": "Development"
     },
     "win": {
-      "target": ["portable"],
+      "target": ["dir"],
       "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Veriq IDE"
     },
     "mac": {
       "target": ["dmg"],

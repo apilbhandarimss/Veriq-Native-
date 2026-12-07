@@ -1,0 +1,85 @@
+{
+  "name": "veriq-reviewer",
+  "displayName": "Veriq — Code Quality, Memory Leak & Security Reviewer",
+  "description": "Built-in Veriq Code-OSS fork extension: offline $0-token security/memory diagnostics, Open VSX integration, and Gemini/local AI code review & fixes.",
+  "version": "0.1.0",
+  "publisher": "veriq",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "veriq-sidebar",
+          "title": "Veriq Reviewer",
+          "icon": "$(shield)"
+        }
+      ]
+    },
+    "views": {
+      "veriq-sidebar": [
+        {
+          "type": "webview",
+          "id": "veriq.sidebarView",
+          "name": "Veriq AI & Offline Review"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "veriq.scanWorkspace",
+        "title": "Veriq: Scan Workspace (Offline $0 Tokens)"
+      },
+      {
+        "command": "veriq.scanActiveFile",
+        "title": "Veriq: Scan Active File"
+      },
+      {
+        "command": "veriq.aiReviewWorkspace",
+        "title": "Veriq: Run AI Review on Workspace"
+      },
+      {
+        "command": "veriq.aiFixLine",
+        "title": "Veriq: Ask AI to Fix Finding"
+      },
+      {
+        "command": "veriq.openWorkbench",
+        "title": "Veriq: Open Full Veriq Workbench Tab"
+      },
+      {
+        "command": "veriq.clearDiagnostics",
+        "title": "Veriq: Clear Findings"
+      }
+    ],
+    "configuration": {
+      "title": "Veriq Reviewer",
+      "properties": {
+        "veriq.scanOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scan files with Veriq deterministic rules on save."
+        },
+        "veriq.autoStartServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically start the bundled Veriq local server inside Code-OSS."
+        },
+        "veriq.serverUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Optional external Veriq server URL (leave blank to use the bundled local Veriq runtime)."
+        }
+      }
+    }
+  }
+}

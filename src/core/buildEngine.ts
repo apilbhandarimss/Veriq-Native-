@@ -79,6 +79,7 @@ function spawnSafe(
       cwd,
       env,
       shell: false,
+      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -132,7 +133,8 @@ function spawnSafe(
 }
 
 async function hasBinaryOnPath(bin: string, cwd: string, env: NodeJS.ProcessEnv): Promise<boolean> {
-  const res = await spawnSafe("which", [bin], cwd, env, 3000);
+  const probe = process.platform === "win32" ? "where" : "which";
+  const res = await spawnSafe(probe, [bin], cwd, env, 3000);
   return res.exitCode === 0 && res.stdout.trim().length > 0;
 }
 
@@ -947,7 +949,21 @@ export function getDeviceTerminalMeta(projectDir: string, sessionId?: string): {
     user = process.env.USER || "dev";
   }
   const host = (os.hostname() || "device").split(".")[0];
-  const shell = process.env.SHELL || (fs.existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh");
+  let shell = process.env.SHELL || "";
+  if (!shell) {
+    if (process.platform === "win32") {
+      const psPath = path.join(
+        process.env.SystemRoot || "C:\\Windows",
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe"
+      );
+      shell = fs.existsSync(psPath) ? psPath : process.env.ComSpec || "cmd.exe";
+    } else {
+      shell = fs.existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh";
+    }
+  }
   return { cwd, relCwd: rel, shell, user, host };
 }
 
@@ -1010,26 +1026,45 @@ export async function runWorkspaceTerminalCommand(
     return { ...built, ...meta };
   }
 
-  // Execute directly via device shell (bash/zsh/sh/fish) with persistent PWD tracking
+  // Execute directly via device shell (PowerShell/cmd on Windows; bash/zsh/sh/fish on POSIX)
   const marker = `__VERIQ_PWD_${Date.now()}__`;
   const shellName = path.basename(meta.shell).toLowerCase();
-  const shellArgs =
-    shellName === "fish"
-      ? ["-c", `${trimmed}\nset __veriq_ec $status\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`]
-      : [
-          "-c",
-          `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
-        ];
+  let execShell: string;
+  let shellArgs: string[];
 
-  const execShell = ["bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "fish"].includes(shellName)
-    ? meta.shell
-    : fs.existsSync("/bin/bash")
-    ? "/bin/bash"
-    : "/bin/sh";
+  if (process.platform === "win32") {
+    if (shellName === "powershell.exe" || shellName === "powershell" || shellName === "pwsh.exe" || shellName === "pwsh") {
+      execShell = meta.shell;
+      shellArgs = [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `${trimmed}; $__veriq_ec = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }; [Console]::Error.WriteLine("${marker}" + (Get-Location).Path); exit $__veriq_ec`,
+      ];
+    } else {
+      execShell = process.env.ComSpec || "cmd.exe";
+      shellArgs = ["/d", "/c", `${trimmed} & echo ${marker}%CD% 1>&2`];
+    }
+  } else {
+    shellArgs =
+      shellName === "fish"
+        ? ["-c", `${trimmed}\nset __veriq_ec $status\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`]
+        : [
+            "-c",
+            `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
+          ];
+
+    execShell = ["bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "fish"].includes(shellName)
+      ? meta.shell
+      : fs.existsSync("/bin/bash")
+      ? "/bin/bash"
+      : "/bin/sh";
+  }
 
   const res = await spawnSafe(execShell, shellArgs, currentCwd, env, 30000);
   let cleanStderr = res.stderr;
-  const pwdMatch = cleanStderr.match(new RegExp(`\\n?${marker}([^\\n]+)\\n?$`));
+  const pwdMatch = cleanStderr.match(new RegExp(`(?:\\r?\\n)?${marker}([^\\r\\n]+)(?:\\r?\\n)?$`));
   if (pwdMatch && pwdMatch[1]) {
     const nextPwd = pwdMatch[1].trim();
     if (nextPwd && fs.existsSync(nextPwd)) {

@@ -18,6 +18,7 @@ node_modules/
 dist/
 dist-desktop/
 electron/.stage/
+vendor/
 native/build/
 native/veriq_native
 

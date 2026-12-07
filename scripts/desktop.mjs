@@ -70,8 +70,20 @@ if (mode === "build") {
   console.log("[Veriq Desktop] Building TypeScript server & offline CSS...");
   run(npmCmd, ["run", "build"], ROOT);
   stagePackagedRuntime();
-  console.log("[Veriq Desktop] Packaging standalone Electron executable...");
+  console.log("[Veriq Desktop] Packaging unpacked desktop app (dist-desktop/)...");
   run(npmCmd, ["run", "dist"], ELECTRON_DIR, { CSC_IDENTITY_AUTO_DISCOVERY: "false" });
+} else if (mode === "installer") {
+  console.log("[Veriq Desktop] Building TypeScript server & offline CSS...");
+  run(npmCmd, ["run", "build"], ROOT);
+  stagePackagedRuntime();
+  console.log("[Veriq Desktop] Building Setup installer (dist-desktop/)...");
+  const ebBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
+  const ebArgs = isWin
+    ? ["--win", "nsis"]
+    : process.platform === "darwin"
+    ? ["--mac", "dmg"]
+    : ["--linux", "AppImage"];
+  run(ebBin, ebArgs, ELECTRON_DIR, { CSC_IDENTITY_AUTO_DISCOVERY: "false" });
 } else {
   console.log("[Veriq Desktop] Building offline CSS & launching Electron...");
   run(npmCmd, ["run", "build"], ROOT);
