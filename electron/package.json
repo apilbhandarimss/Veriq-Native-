@@ -11,13 +11,15 @@
   },
   "devDependencies": {
     "electron": "^35.0.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "rcedit": "^5.0.2"
   },
   "build": {
     "appId": "dev.veriq.ide",
     "productName": "Veriq",
     "asar": true,
     "compression": "store",
+    "afterPack": "./after-pack.cjs",
     "directories": {
       "output": "../dist-desktop",
       "buildResources": "build"
@@ -40,6 +42,7 @@
     },
     "win": {
       "target": ["dir"],
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "nsis": {
@@ -49,12 +52,18 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Veriq IDE",
       "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico"
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
     },
     "mac": {
       "target": ["dmg", "zip"],
-      "icon": "build/icon.png",
+      "icon": "build/icon.icns",
+      "identity": null,
       "category": "public.app-category.developer-tools"
+    },
+    "dmg": {
+      "title": "Veriq IDE",
+      "icon": "build/icon.icns"
     }
   }
 }

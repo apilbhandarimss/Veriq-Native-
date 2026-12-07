@@ -198,6 +198,11 @@ function isBlockedSystemDirectory(fullPath: string): boolean {
 }
 
 function resolveWorkspaceFolder(requestedRoot?: string): { name: string; key: string; fullPath: string } {
+  const requestedTrimmed = (requestedRoot || "").trim();
+  const customDemoDir = (process.env.VERIQ_DEFAULT_WORKSPACE || "").trim();
+  if ((!requestedTrimmed || requestedTrimmed === "demo_repo") && customDemoDir && fs.existsSync(customDemoDir)) {
+    return { name: "demo_repo", key: "demo_repo", fullPath: path.resolve(customDemoDir) };
+  }
   const rawInput = expandHomePath(requestedRoot || "demo_repo");
   if (!rawInput || rawInput === ".") {
     throw new Error("Invalid folder path.");

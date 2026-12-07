@@ -187,8 +187,8 @@ export function renderHtmlDashboard(
 <body class="h-screen flex flex-col overflow-hidden select-none">
 
   <!-- Top Workbench & VS Code Menu Bar -->
-  <header class="min-h-11 py-1 shrink-0 border-b border-hairline bg-panel px-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 relative z-30">
-    <div class="flex flex-wrap items-center gap-2 min-w-0">
+  <header class="h-11 shrink-0 border-b border-hairline bg-panel px-2.5 flex items-center justify-between gap-2 relative z-30 flex-nowrap">
+    <div class="flex items-center gap-1.5 min-w-0 flex-nowrap">
       <div class="flex items-center gap-1.5 shrink-0" title="Veriq IDE">
         <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true" class="shrink-0 rounded">
           <rect width="512" height="512" rx="96" fill="#131519"/>
@@ -198,13 +198,13 @@ export function renderHtmlDashboard(
           <line x1="357" y1="226" x2="357" y2="366" stroke="#e8eaef" stroke-width="38" stroke-linecap="round"/>
           <circle cx="379" cy="180" r="20" fill="#4ade80"/>
         </svg>
-        <span class="text-sm font-semibold tracking-tight text-main whitespace-nowrap">Veriq</span>
+        <span class="hidden sm:inline text-sm font-semibold tracking-tight text-main whitespace-nowrap">Veriq</span>
       </div>
 
       <!-- VS Code Menu Bar -->
-      <div id="vscode-menubar" class="flex flex-wrap items-center gap-0.5 text-xs text-sub relative shrink-0 ml-0.5">
+      <div id="vscode-menubar" class="flex items-center gap-0.5 text-xs text-sub relative shrink-0 flex-nowrap">
         <div class="relative vmenu-wrap">
-          <button type="button" onclick="toggleTopMenu('file', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">File</button>
+          <button type="button" onclick="toggleTopMenu('file', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">File</button>
           <div id="vmenu-file" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
             <button onclick="closeAllTopMenus(); promptInlineCreate('file')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>New File...</span><span class="text-[10px] font-mono text-sub">Ctrl+N</span></button>
             <button onclick="closeAllTopMenus(); promptInlineCreate('folder')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>New Folder...</span></button>
@@ -218,7 +218,7 @@ export function renderHtmlDashboard(
           </div>
         </div>
         <div class="relative vmenu-wrap">
-          <button type="button" onclick="toggleTopMenu('edit', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">Edit</button>
+          <button type="button" onclick="toggleTopMenu('edit', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Edit</button>
           <div id="vmenu-edit" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
             <button onclick="closeAllTopMenus(); runEditorCommand('undo')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Undo</span><span class="text-[10px] font-mono text-sub">Ctrl+Z</span></button>
             <button onclick="closeAllTopMenus(); runEditorCommand('redo')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Redo</span><span class="text-[10px] font-mono text-sub">Ctrl+Y</span></button>
@@ -232,7 +232,7 @@ export function renderHtmlDashboard(
           </div>
         </div>
         <div class="relative vmenu-wrap">
-          <button type="button" onclick="toggleTopMenu('selection', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">Selection</button>
+          <button type="button" onclick="toggleTopMenu('selection', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Selection</button>
           <div id="vmenu-selection" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
             <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.selectAll')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Select All</span><span class="text-[10px] font-mono text-sub">Ctrl+A</span></button>
             <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.smartSelect.expand')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Expand Selection</span></button>
@@ -242,7 +242,7 @@ export function renderHtmlDashboard(
           </div>
         </div>
         <div class="relative vmenu-wrap">
-          <button type="button" onclick="toggleTopMenu('view', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">View</button>
+          <button type="button" onclick="toggleTopMenu('view', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">View</button>
           <div id="vmenu-view" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-60 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
             <button onclick="closeAllTopMenus(); openPalette(true)" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Command Palette...</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+P</span></button>
             <div class="my-1 border-t border-hairline"></div>
@@ -259,7 +259,7 @@ export function renderHtmlDashboard(
           </div>
         </div>
         <div class="relative vmenu-wrap">
-          <button type="button" onclick="toggleTopMenu('go', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">Go</button>
+          <button type="button" onclick="toggleTopMenu('go', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Go</button>
           <div id="vmenu-go" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
             <button onclick="closeAllTopMenus(); openPalette(false)" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Quick Open File...</span><span class="text-[10px] font-mono text-sub">Ctrl+P</span></button>
             <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.gotoLine')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Go to Line...</span><span class="text-[10px] font-mono text-sub">Ctrl+G</span></button>
@@ -267,7 +267,7 @@ export function renderHtmlDashboard(
           </div>
         </div>
         <div class="relative vmenu-wrap">
-          <button type="button" onclick="toggleTopMenu('run', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">Run</button>
+          <button type="button" onclick="toggleTopMenu('run', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Run</button>
           <div id="vmenu-run" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
             <button onclick="closeAllTopMenus(); runActiveTarget()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Run Active Target</span><span class="text-[10px] font-mono text-sub">F5</span></button>
             <button onclick="closeAllTopMenus(); buildActiveTarget()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Build Target (CMake)</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+B</span></button>
@@ -278,31 +278,31 @@ export function renderHtmlDashboard(
         </div>
       </div>
 
-      <span class="text-muted-ink shrink-0 hidden lg:inline" aria-hidden="true">/</span>
-      <button onclick="openFolderModal()" id="breadcrumb-folder" class="hidden lg:inline text-xs font-mono text-sub hover:text-main transition-colors truncate whitespace-nowrap" title="Open project or disk folder">
+      <span class="text-muted-ink shrink-0 hidden 2xl:inline" aria-hidden="true">/</span>
+      <button onclick="openFolderModal()" id="breadcrumb-folder" class="hidden 2xl:inline text-xs font-mono text-sub hover:text-main transition-colors truncate whitespace-nowrap" title="Open project or disk folder">
         ${ssrDisplayRoot}
       </button>
       <span id="breadcrumb-sep" class="text-muted-ink shrink-0 hidden" aria-hidden="true">/</span>
       <span id="breadcrumb-file" class="text-xs font-mono text-main truncate hidden"></span>
     </div>
 
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-1.5 shrink-0 flex-nowrap">
       <div class="hidden xl:flex items-center gap-1 border border-hairline rounded bg-elevated px-1.5 py-0.5">
-        <select id="header-target-select" aria-label="Build Target" class="max-w-[130px] bg-transparent text-xs font-mono text-main outline-none py-1 pr-1"></select>
+        <select id="header-target-select" aria-label="Build Target" class="max-w-[120px] bg-transparent text-xs font-mono text-main outline-none py-1 pr-1"></select>
         <button onclick="buildActiveTarget()" title="Build Target (Ctrl+Shift+B)" class="px-2 py-1 text-xs font-medium text-sub hover:text-main hover-item rounded whitespace-nowrap">Build</button>
         <button onclick="runActiveTarget()" title="Run Target (F5)" class="px-2 py-1 text-xs font-medium text-main hover-item rounded whitespace-nowrap">Run</button>
       </div>
-      <button onclick="openFolderModal()" class="btn-secondary px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0">
+      <button onclick="openFolderModal()" class="btn-secondary px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0">
         Project
       </button>
-      <button onclick="makeProjectDescription()" id="make-desc-btn" class="hidden md:inline-flex btn-secondary px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Generate PROJECT_DESCRIPTION.md explaining how the reviewed project works, its architecture, and flaws">
+      <button onclick="makeProjectDescription()" id="make-desc-btn" class="hidden lg:inline-flex btn-secondary px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Generate PROJECT_DESCRIPTION.md explaining how the reviewed project works, its architecture, and flaws">
         Description
       </button>
-      <select id="model-select" aria-label="Active Agent" class="input-field max-w-[165px] px-2 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0"></select>
-      <button onclick="runWorkspaceReview()" id="run-review-btn" class="btn-primary px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Run Review (Ctrl+Shift+R)">
+      <select id="model-select" aria-label="Active Agent" class="input-field max-w-[115px] md:max-w-[155px] px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0"></select>
+      <button onclick="runWorkspaceReview()" id="run-review-btn" class="btn-primary px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Run Review (Ctrl+Shift+R)">
         Review
       </button>
-      <button onclick="triggerPwaInstall()" id="pwa-install-btn" class="btn-secondary px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Install Veriq as a standalone desktop or web app">
+      <button onclick="triggerPwaInstall()" id="pwa-install-btn" class="hidden md:inline-flex btn-secondary px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Install Veriq as a standalone desktop or web app">
         Install App
       </button>
     </div>

@@ -206,8 +206,10 @@ function buildBmpDibEntry(size: number): Buffer {
 
 export function getVeriqIcoBuffer(): Buffer {
   const entries: Array<{ width: number; height: number; data: Buffer }> = [
+    { width: 16, height: 16, data: buildBmpDibEntry(16) },
     { width: 32, height: 32, data: buildBmpDibEntry(32) },
     { width: 48, height: 48, data: buildBmpDibEntry(48) },
+    { width: 64, height: 64, data: buildBmpDibEntry(64) },
     { width: 256, height: 256, data: renderVeriqIconPng(256, false) },
   ];
 
@@ -233,6 +235,30 @@ export function getVeriqIcoBuffer(): Buffer {
   });
 
   return Buffer.concat([header, dir, ...entries.map((e) => e.data)]);
+}
+
+export function getVeriqIcnsBuffer(): Buffer {
+  const iconEntries: Array<{ type: string; size: number }> = [
+    { type: "icp6", size: 64 },
+    { type: "ic07", size: 128 },
+    { type: "ic08", size: 256 },
+    { type: "ic09", size: 512 },
+    { type: "ic10", size: 1024 },
+  ];
+
+  const chunks = iconEntries.map(({ type, size }) => {
+    const png = renderVeriqIconPng(size, false);
+    const chunkHeader = Buffer.alloc(8);
+    chunkHeader.write(type, 0, 4, "ascii");
+    chunkHeader.writeUInt32BE(8 + png.length, 4);
+    return Buffer.concat([chunkHeader, png]);
+  });
+
+  const body = Buffer.concat(chunks);
+  const fileHeader = Buffer.alloc(8);
+  fileHeader.write("icns", 0, 4, "ascii");
+  fileHeader.writeUInt32BE(8 + body.length, 4);
+  return Buffer.concat([fileHeader, body]);
 }
 
 const cachedAssets = {

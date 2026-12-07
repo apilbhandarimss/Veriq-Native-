@@ -34,7 +34,8 @@ function ensureRootDeps() {
 function ensureElectronDeps() {
   const electronBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron.cmd" : "electron");
   const builderBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
-  if (!fs.existsSync(electronBin) || !fs.existsSync(builderBin)) {
+  const rceditPkg = path.join(ELECTRON_DIR, "node_modules", "rcedit", "package.json");
+  if (!fs.existsSync(electronBin) || !fs.existsSync(builderBin) || !fs.existsSync(rceditPkg)) {
     console.log("[Veriq Desktop] Installing Electron desktop dependencies...");
     run(npmCmd, ["install"], ELECTRON_DIR);
   }
@@ -83,7 +84,7 @@ if (mode === "build") {
   const ebArgs = isWin
     ? ["--win", "nsis"]
     : process.platform === "darwin"
-    ? ["--mac", "dmg"]
+    ? ["--mac", "dmg", "zip"]
     : ["--linux", "AppImage"];
   run(ebBin, ebArgs, ELECTRON_DIR, { CSC_IDENTITY_AUTO_DISCOVERY: "false" });
 } else {

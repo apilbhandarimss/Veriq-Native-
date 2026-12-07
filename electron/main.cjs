@@ -30,11 +30,40 @@ function startVeriqServer() {
     const cacheDir = app.isPackaged
       ? path.join(app.getPath("userData"), ".veriq_cache")
       : path.join(ROOT_DIR, ".veriq_cache");
+
+    let demoWorkspaceDir = path.join(ROOT_DIR, "demo_repo");
+    if (app.isPackaged) {
+      const writableDemo = path.join(app.getPath("userData"), "demo_repo");
+      const bundledDemo = path.join(ROOT_DIR, "demo_repo");
+      try {
+        if (!fs.existsSync(writableDemo) && fs.existsSync(bundledDemo)) {
+          fs.cpSync(bundledDemo, writableDemo, { recursive: true });
+        }
+        if (fs.existsSync(writableDemo)) {
+          demoWorkspaceDir = writableDemo;
+        }
+      } catch {
+        // Fallback to bundled demo_repo if copy fails
+      }
+    }
+
+    let runtimePath = process.env.PATH || "";
+    if (process.platform === "darwin") {
+      const macExtras = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin"];
+      const parts = runtimePath.split(":").filter(Boolean);
+      for (const extra of macExtras) {
+        if (!parts.includes(extra)) parts.unshift(extra);
+      }
+      runtimePath = parts.join(":");
+    }
+
     const env = {
       ...process.env,
+      PATH: runtimePath,
       HOST: "127.0.0.1",
       PORT: process.env.VERIQ_DESKTOP_PORT || "0",
       VERIQ_CACHE_DIR: cacheDir,
+      ...(fs.existsSync(demoWorkspaceDir) ? { VERIQ_DEFAULT_WORKSPACE: demoWorkspaceDir } : {}),
       ...(useCompiled ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     };
 
@@ -71,6 +100,7 @@ function startVeriqServer() {
     });
 
     serverProc.on("exit", (code) => {
+      cachedServerUrl = null;
       if (!settled) {
         settled = true;
         clearTimeout(timeout);
@@ -205,13 +235,17 @@ async function createWindow() {
     title: "Veriq — Code Editor & Review",
     icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     backgroundColor: "#131519",
-    autoHideMenuBar: false,
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+
+  if (process.platform !== "darwin") {
+    mainWindow.setMenuBarVisibility(false);
+  }
 
   mainWindow.on("closed", () => {
     mainWindow = null;
