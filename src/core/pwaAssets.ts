@@ -1,0 +1,316 @@
+import zlib from "node:zlib";
+
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, "ascii");
+  const crcInput = Buffer.concat([typeBuf, data]);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(crcInput), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Buffer {
+  const stride = width * 4;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (stride + 1);
+    raw[rowStart] = 0; // filter type 0 (None)
+    raw.set(rgba.subarray(y * stride, (y + 1) * stride), rowStart + 1);
+  }
+  const compressed = zlib.deflateSync(raw, { level: 9 });
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  ihdr[10] = 0; // compression
+  ihdr[11] = 0; // filter
+  ihdr[12] = 0; // interlace
+
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([
+    signature,
+    makePngChunk("IHDR", ihdr),
+    makePngChunk("IDAT", compressed),
+    makePngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const apx = px - ax;
+  const apy = py - ay;
+  const abLenSq = abx * abx + aby * aby;
+  if (abLenSq <= 1e-9) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, (apx * abx + apy * aby) / abLenSq));
+  return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
+}
+
+function blendPixel(
+  rgba: Uint8Array,
+  idx: number,
+  r: number,
+  g: number,
+  b: number,
+  alpha: number
+): void {
+  const a = Math.max(0, Math.min(1, alpha));
+  if (a <= 0) return;
+  const inv = 1 - a;
+  rgba[idx] = Math.round(rgba[idx] * inv + r * a);
+  rgba[idx + 1] = Math.round(rgba[idx + 1] * inv + g * a);
+  rgba[idx + 2] = Math.round(rgba[idx + 2] * inv + b * a);
+  rgba[idx + 3] = 255;
+}
+
+function renderVeriqIconPng(size: number, maskable: boolean): Buffer {
+  const rgba = new Uint8Array(size * size * 4);
+  const bgR = 0x13;
+  const bgG = 0x15;
+  const bgB = 0x19;
+  const cardR = 0x1f;
+  const cardG = 0x22;
+  const cardB = 0x2a;
+  const borderR = 0x2e;
+  const borderG = 0x33;
+  const borderB = 0x40;
+  const fgR = 0xe8;
+  const fgG = 0xea;
+  const fgB = 0xef;
+  const accentR = 0x4a;
+  const accentG = 0xde;
+  const accentB = 0x80;
+
+  // Maskable icons keep artwork inside inner ~64% safe zone; regular 'any' fills ~82%
+  const scale = maskable ? 0.62 : 0.80;
+  const half = size * 0.5;
+  const cardHalf = (size * scale) * 0.5;
+  const cardRadius = size * (maskable ? 0.10 : 0.16);
+  const strokeW = size * (maskable ? 0.055 : 0.072);
+
+  // Geometric V-check + brackets in normalized [-1, 1] box inside safe area
+  const mapX = (nx: number) => half + nx * cardHalf;
+  const mapY = (ny: number) => half + ny * cardHalf;
+
+  // Left "<" bracket & Veriq V-check coordinates
+  const vLeft = { x: mapX(-0.42), y: mapY(-0.24) };
+  const vMid = { x: mapX(-0.08), y: mapY(0.30) };
+  const vRight = { x: mapX(0.46), y: mapY(-0.34) };
+
+  const dotX = mapX(0.36);
+  const dotY = mapY(0.28);
+  const dotR = size * (maskable ? 0.048 : 0.062);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      rgba[idx] = bgR;
+      rgba[idx + 1] = bgG;
+      rgba[idx + 2] = bgB;
+      rgba[idx + 3] = 255;
+
+      // Rounded card surface (for 'any' icon, maskable already fills dark canvas edge-to-edge)
+      if (!maskable) {
+        const dx = Math.max(0, Math.abs(x + 0.5 - half) - (cardHalf - cardRadius));
+        const dy = Math.max(0, Math.abs(y + 0.5 - half) - (cardHalf - cardRadius));
+        const dCard = Math.hypot(dx, dy) - cardRadius;
+        if (dCard < 1.5) {
+          const fillAlpha = Math.max(0, Math.min(1, 0.75 - dCard));
+          blendPixel(rgba, idx, cardR, cardG, cardB, fillAlpha);
+          if (Math.abs(dCard) < 1.8) {
+            const borderAlpha = Math.max(0, Math.min(1, 1.5 - Math.abs(dCard)));
+            blendPixel(rgba, idx, borderR, borderG, borderB, borderAlpha);
+          }
+        }
+      }
+
+      // Draw V-check mark with anti-aliased edge
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const d1 = distToSegment(px, py, vLeft.x, vLeft.y, vMid.x, vMid.y);
+      const d2 = distToSegment(px, py, vMid.x, vMid.y, vRight.x, vRight.y);
+      const dStroke = Math.min(d1, d2) - strokeW * 0.5;
+      if (dStroke < 1.5) {
+        const a = Math.max(0, Math.min(1, 0.85 - dStroke));
+        blendPixel(rgba, idx, fgR, fgG, fgB, a);
+      }
+
+      // Draw crisp verification dot
+      const dDot = Math.hypot(px - dotX, py - dotY) - dotR;
+      if (dDot < 1.5) {
+        const a = Math.max(0, Math.min(1, 0.85 - dDot));
+        blendPixel(rgba, idx, accentR, accentG, accentB, a);
+      }
+    }
+  }
+
+  return encodeRgbaPng(size, size, rgba);
+}
+
+const cachedAssets = {
+  icon192: null as Buffer | null,
+  icon512: null as Buffer | null,
+  iconMaskable512: null as Buffer | null,
+  appleTouch180: null as Buffer | null,
+};
+
+export function getPwaPngIcon(kind: "192" | "512" | "maskable512" | "apple180"): Buffer {
+  if (kind === "192") {
+    if (!cachedAssets.icon192) cachedAssets.icon192 = renderVeriqIconPng(192, false);
+    return cachedAssets.icon192;
+  }
+  if (kind === "512") {
+    if (!cachedAssets.icon512) cachedAssets.icon512 = renderVeriqIconPng(512, false);
+    return cachedAssets.icon512;
+  }
+  if (kind === "maskable512") {
+    if (!cachedAssets.iconMaskable512) cachedAssets.iconMaskable512 = renderVeriqIconPng(512, true);
+    return cachedAssets.iconMaskable512;
+  }
+  if (!cachedAssets.appleTouch180) cachedAssets.appleTouch180 = renderVeriqIconPng(180, false);
+  return cachedAssets.appleTouch180;
+}
+
+export const PWA_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#131519"/>
+  <rect x="44" y="44" width="424" height="424" rx="72" fill="#1f222a" stroke="#2e3340" stroke-width="6"/>
+  <path d="M168 206 L240 318 L352 186" fill="none" stroke="#e8eaef" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="332" cy="314" r="28" fill="#4ade80"/>
+</svg>
+`;
+
+export const PWA_MANIFEST_JSON = JSON.stringify(
+  {
+    id: "/",
+    name: "Veriq IDE — Code Editor & Review",
+    short_name: "Veriq",
+    description: "Code Quality, Memory Leak, and Security Review IDE",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    orientation: "any",
+    background_color: "#131519",
+    theme_color: "#131519",
+    categories: ["developer", "productivity", "utilities"],
+    icons: [
+      {
+        src: "/pwa-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/pwa-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/pwa-maskable-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+      {
+        src: "/icon.svg",
+        sizes: "any",
+        type: "image/svg+xml",
+        purpose: "any",
+      },
+    ],
+  },
+  null,
+  2
+);
+
+export const PWA_SERVICE_WORKER_JS = `const CACHE_NAME = 'veriq-ide-v2';
+const PRECACHE_URLS = [
+  '/veriq.css',
+  '/monaco/vs/editor/editor.main.css',
+  '/monaco/vs/loader.js',
+  '/monaco/vs/editor/editor.main.js',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).catch(() => {})
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never intercept or cache API calls so workspace files and AI reviews stay live
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Network-first for HTML page navigations so latest active project/session renders
+  if (req.mode === 'navigate' || url.pathname === '/') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match('/').then((cached) => cached || new Response('Offline — reconnect to load Veriq IDE.', { status: 503, headers: { 'Content-Type': 'text/plain' } })))
+    );
+    return;
+  }
+
+  // Cache-first for static Monaco bundle assets and PWA icons
+  const isStaticAsset =
+    url.pathname.startsWith('/monaco/vs/') ||
+    PRECACHE_URLS.includes(url.pathname) ||
+    url.pathname === '/pwa-maskable-512x512.png';
+
+  if (isStaticAsset) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+  }
+});
+`;

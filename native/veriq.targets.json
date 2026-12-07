@@ -1,0 +1,12 @@
+[
+  {
+    "id": "veriq-native-cpp",
+    "name": "Veriq Native C++17 CLI & Server",
+    "kind": "cpp",
+    "entry": "veriq_native.cpp",
+    "std": "c++17",
+    "flags": ["-Wall", "-Wextra", "-O2"],
+    "includeDirs": [],
+    "args": ["../demo_repo"]
+  }
+]
