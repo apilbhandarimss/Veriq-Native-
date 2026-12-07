@@ -2482,7 +2482,8 @@ export function renderHtmlDashboard(
         state.serverSettings = data;
         writeLocalEnvVarsBackup(data.envVars || []);
         loadLocalEnvVarsUi();
-        statusEl.textContent = 'Saved ' + ((data.envVars || []).length) + ' local environment variable(s).';
+        await refreshServerModelsEnv();
+        statusEl.textContent = 'Saved ' + ((data.envVars || []).length) + ' environment variable(s) and updated server env.';
         statusEl.style.color = 'var(--sev-ok)';
       } catch (err) {
         statusEl.textContent = String(err);
@@ -6522,7 +6523,10 @@ export function renderHtmlDashboard(
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ envVars: backupVars })
             });
-            if (res.ok) state.serverSettings = await readJsonSafe(res);
+            if (res.ok) {
+              state.serverSettings = await readJsonSafe(res);
+              await refreshServerModelsEnv();
+            }
           } catch {}
         }
       } else {

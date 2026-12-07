@@ -64,41 +64,75 @@ const SYSTEM_MANAGED_ENV_KEYS = new Set([
   "VERIQ_ENV_FILE_PATH",
 ]);
 const desktopLoadedEnvKeys = new Set<string>();
+const settingsLoadedEnvKeys = new Set<string>();
 
 function syncDesktopEnvFile(): void {
-  const envFile = (process.env.VERIQ_ENV_FILE_PATH || "").trim();
-  if (!envFile || !fs.existsSync(envFile)) return;
+  const candidates = [
+    (process.env.VERIQ_ENV_FILE_PATH || "").trim(),
+    path.join(WORKSPACE_ROOT, ".env"),
+  ].filter(Boolean);
+  const envFile = candidates.find((p) => fs.existsSync(p));
+
+  const fileMap = new Map<string, string>();
+  if (envFile) {
+    try {
+      const raw = fs.readFileSync(envFile, "utf-8");
+      for (const rawLine of raw.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        const eq = line.indexOf("=");
+        if (eq <= 0) continue;
+        const k = line.slice(0, eq).trim();
+        let v = line.slice(eq + 1).trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+          v = v.slice(1, -1);
+        }
+        if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(k)) continue;
+        if (SYSTEM_MANAGED_ENV_KEYS.has(k.toUpperCase())) continue;
+        if (v) fileMap.set(k, v);
+      }
+    } catch {
+      // Ignore transient read errors while external editor writes
+    }
+  }
+
+  for (const prevKey of desktopLoadedEnvKeys) {
+    if (!fileMap.has(prevKey)) {
+      delete process.env[prevKey];
+      desktopLoadedEnvKeys.delete(prevKey);
+    }
+  }
+  for (const [k, v] of fileMap.entries()) {
+    if (!(k in process.env) || desktopLoadedEnvKeys.has(k)) {
+      process.env[k] = v;
+      desktopLoadedEnvKeys.add(k);
+    }
+  }
+
+  // Layer Workspace Settings -> Env Vars into process.env
+  const settingsMap = new Map<string, string>();
   try {
-    const raw = fs.readFileSync(envFile, "utf-8");
-    const nextMap = new Map<string, string>();
-    for (const rawLine of raw.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      const eq = line.indexOf("=");
-      if (eq <= 0) continue;
-      const k = line.slice(0, eq).trim();
-      let v = line.slice(eq + 1).trim();
-      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-        v = v.slice(1, -1);
-      }
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(k)) continue;
-      if (SYSTEM_MANAGED_ENV_KEYS.has(k.toUpperCase())) continue;
-      if (v) nextMap.set(k, v);
-    }
-    for (const prevKey of desktopLoadedEnvKeys) {
-      if (!nextMap.has(prevKey)) {
-        delete process.env[prevKey];
-        desktopLoadedEnvKeys.delete(prevKey);
-      }
-    }
-    for (const [k, v] of nextMap.entries()) {
-      if (!(k in process.env) || desktopLoadedEnvKeys.has(k)) {
-        process.env[k] = v;
-        desktopLoadedEnvKeys.add(k);
-      }
+    for (const entry of settingsStore.get().envVars || []) {
+      const k = String(entry.key || "").trim();
+      const v = String(entry.value || "");
+      if (!k || SYSTEM_MANAGED_ENV_KEYS.has(k.toUpperCase())) continue;
+      if (v) settingsMap.set(k, v);
     }
   } catch {
-    // Ignore transient read errors while external editor writes
+    // Ignore settings read errors
+  }
+
+  for (const prevKey of settingsLoadedEnvKeys) {
+    if (!settingsMap.has(prevKey)) {
+      delete process.env[prevKey];
+      settingsLoadedEnvKeys.delete(prevKey);
+    }
+  }
+  for (const [k, v] of settingsMap.entries()) {
+    if (!(k in process.env) || settingsLoadedEnvKeys.has(k)) {
+      process.env[k] = v;
+      settingsLoadedEnvKeys.add(k);
+    }
   }
 }
 
@@ -805,6 +839,7 @@ app.put("/api/settings", (req: Request, res: Response) => {
       toolchain: body.toolchain,
       envVars: body.envVars,
     });
+    syncDesktopEnvFile();
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
@@ -2445,6 +2480,7 @@ app.post("/api/project/description", async (req: Request, res: Response) => {
 
 app.get("/", async (_req: Request, res: Response) => {
   try {
+    syncDesktopEnvFile();
     const active = resolveActiveSessionRoot();
     const report = await getOrStartInitialReport();
     const pub = sessionStore.getPublicState();
@@ -2486,6 +2522,8 @@ app.use((err: unknown, req: Request, res: Response, next: express.NextFunction) 
   }
   res.status(500).send(`Server error: ${msg}`);
 });
+
+syncDesktopEnvFile();
 
 const server = app.listen(PORT, HOST, () => {
   const addr = server.address();

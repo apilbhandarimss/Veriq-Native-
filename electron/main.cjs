@@ -64,31 +64,8 @@ function startVeriqServer() {
     }
 
     const envFilePath = getEnvFilePath();
-    const userEnvVars = {};
-    try {
-      if (fs.existsSync(envFilePath)) {
-        const lines = fs.readFileSync(envFilePath, "utf-8").split(/\r?\n/);
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line || line.startsWith("#")) continue;
-          const eq = line.indexOf("=");
-          if (eq <= 0) continue;
-          const k = line.slice(0, eq).trim();
-          let v = line.slice(eq + 1).trim();
-          if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-            v = v.slice(1, -1);
-          }
-          if (k && !(k in process.env)) {
-            userEnvVars[k] = v;
-          }
-        }
-      }
-    } catch {
-      // Ignore malformed user .env
-    }
 
     const env = {
-      ...userEnvVars,
       ...process.env,
       PATH: runtimePath,
       HOST: "127.0.0.1",
