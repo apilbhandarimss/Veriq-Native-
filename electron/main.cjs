@@ -11,6 +11,12 @@ let mainWindow = null;
 let serverProc = null;
 let cachedServerUrl = null;
 
+function getEnvFilePath() {
+  return app.isPackaged
+    ? path.join(app.getPath("userData"), ".env")
+    : path.join(ROOT_DIR, ".env");
+}
+
 function runUiAction(expr) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.executeJavaScript(expr).catch(() => {});
@@ -57,12 +63,38 @@ function startVeriqServer() {
       runtimePath = parts.join(":");
     }
 
+    const envFilePath = getEnvFilePath();
+    const userEnvVars = {};
+    try {
+      if (fs.existsSync(envFilePath)) {
+        const lines = fs.readFileSync(envFilePath, "utf-8").split(/\r?\n/);
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith("#")) continue;
+          const eq = line.indexOf("=");
+          if (eq <= 0) continue;
+          const k = line.slice(0, eq).trim();
+          let v = line.slice(eq + 1).trim();
+          if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+            v = v.slice(1, -1);
+          }
+          if (k && !(k in process.env)) {
+            userEnvVars[k] = v;
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed user .env
+    }
+
     const env = {
+      ...userEnvVars,
       ...process.env,
       PATH: runtimePath,
       HOST: "127.0.0.1",
       PORT: process.env.VERIQ_DESKTOP_PORT || "0",
       VERIQ_CACHE_DIR: cacheDir,
+      VERIQ_ENV_FILE_PATH: envFilePath,
       ...(fs.existsSync(demoWorkspaceDir) ? { VERIQ_DEFAULT_WORKSPACE: demoWorkspaceDir } : {}),
       ...(useCompiled ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     };
@@ -268,6 +300,39 @@ ipcMain.handle("veriq:open-folder", async () => {
     properties: ["openDirectory"],
   });
   return res.canceled ? null : res.filePaths[0] || null;
+});
+
+ipcMain.handle("veriq:open-env-file", async () => {
+  const envPath = getEnvFilePath();
+  try {
+    fs.mkdirSync(path.dirname(envPath), { recursive: true });
+    if (!fs.existsSync(envPath)) {
+      const examplePath = path.join(ROOT_DIR, ".env.example");
+      let initial = [
+        "# Veriq IDE Environment Variables",
+        "# Save this file after editing keys; Veriq reloads it automatically.",
+        "GEMINI_API_KEY=",
+        "NVIDIA_API_KEY=",
+        "OPENAI_API_KEY=",
+        "ANTHROPIC_API_KEY=",
+        "OLLAMA_HOST=http://127.0.0.1:11434",
+        "",
+      ].join("\n");
+      if (fs.existsSync(examplePath)) {
+        const exampleContent = fs.readFileSync(examplePath, "utf-8");
+        initial = `# Veriq IDE Environment Variables\n# Save this file after editing keys; Veriq reloads it automatically.\n\n${exampleContent}`;
+      }
+      fs.writeFileSync(envPath, initial, "utf-8");
+    }
+    const openErr = await shell.openPath(envPath);
+    if (openErr) {
+      shell.showItemInFolder(envPath);
+      return { ok: true, path: envPath, revealedOnly: true, warning: openErr };
+    }
+    return { ok: true, path: envPath };
+  } catch (err) {
+    return { ok: false, path: envPath, error: err instanceof Error ? err.message : String(err) };
+  }
 });
 
 app.whenReady().then(async () => {

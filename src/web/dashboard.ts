@@ -958,9 +958,12 @@ export function renderHtmlDashboard(
 
             <!-- Existing Cloud & Built-in APIs -->
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="font-medium text-main">Cloud & Built-in Providers</div>
-                <span class="text-[11px] text-muted-ink">API keys are read securely from server environment / Secrets</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] text-muted-ink">API keys are read securely from server environment / Secrets</span>
+                  <button id="open-desktop-env-agents-btn" onclick="openDesktopEnvFile()" class="hidden btn-secondary px-2.5 py-1 text-[11px] rounded font-medium whitespace-nowrap shrink-0" title="Open Veriq's .env file in your default editor">Open .env File</button>
+                </div>
               </div>
               <div id="provider-cards-grid" class="grid grid-cols-2 gap-3"></div>
             </div>
@@ -1060,7 +1063,10 @@ export function renderHtmlDashboard(
                 <h3 class="text-sm font-semibold text-main">Workspace Environment Variables</h3>
                 <p class="text-sub mt-0.5">Define local environment variables saved to <code class="font-mono">.veriq_cache/settings.json</code> and browser storage. Automatically injected into Build, Run, and Terminal sessions.</p>
               </div>
-              <button onclick="toggleEnvImportBox()" class="btn-secondary px-3 py-1.5 rounded font-medium whitespace-nowrap shrink-0">Import .env</button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button id="open-desktop-env-btn" onclick="openDesktopEnvFile()" class="hidden btn-secondary px-3 py-1.5 rounded font-medium whitespace-nowrap shrink-0" title="Open the installed desktop app .env file in your default text editor">Open .env File</button>
+                <button onclick="toggleEnvImportBox()" class="btn-secondary px-3 py-1.5 rounded font-medium whitespace-nowrap shrink-0">Import .env</button>
+              </div>
             </div>
 
             <div id="env-import-box" class="hidden border border-hairline rounded p-3 bg-panel space-y-2">
@@ -1426,6 +1432,7 @@ export function renderHtmlDashboard(
       gitStatus: null,
       pendingDiffFile: null,
       recordingShortcutKey: null,
+      nvidiaLiveModels: [],
     };
 
     const IGNORE_NAMES = new Set([
@@ -2483,6 +2490,58 @@ export function renderHtmlDashboard(
       }
     }
 
+    async function refreshServerModelsEnv() {
+      try {
+        const res = await fetch('/api/models');
+        if (!res.ok) return;
+        const data = await readJsonSafe(res);
+        if (Array.isArray(data.models)) {
+          state.models = data.models;
+          state.envStatus = data.envStatus || state.envStatus;
+          renderModelSelect();
+          renderModelsList();
+          renderProviderCards();
+        }
+      } catch {}
+    }
+
+    async function openDesktopEnvFile() {
+      const statusEl = document.getElementById('env-vars-status');
+      const desktop = window.veriqDesktop;
+      if (!desktop || typeof desktop.openEnvFile !== 'function') {
+        if (statusEl) {
+          statusEl.textContent = 'Desktop .env opener is only available inside the Veriq desktop app.';
+          statusEl.style.color = 'var(--sev-medium)';
+        }
+        return;
+      }
+      try {
+        const result = await desktop.openEnvFile();
+        if (result && result.ok) {
+          const msg = result.revealedOnly
+            ? 'Revealed ' + result.path + ' — open it in a text editor, save keys, and return here.'
+            : 'Opened ' + result.path + ' — save your changes and return here to apply.';
+          if (statusEl) {
+            statusEl.textContent = msg;
+            statusEl.style.color = 'var(--sev-ok)';
+          }
+          logOutput('[Desktop] ' + msg);
+        } else {
+          const errMsg = (result && result.error) || 'Could not open .env file.';
+          if (statusEl) {
+            statusEl.textContent = errMsg;
+            statusEl.style.color = 'var(--sev-critical)';
+          }
+          logOutput('[Desktop] ' + errMsg);
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = String(err);
+          statusEl.style.color = 'var(--sev-critical)';
+        }
+      }
+    }
+
     async function saveToolchainSettings() {
       const statusEl = document.getElementById('tc-status');
       const rawPaths = document.getElementById('tc-paths').value.split(/[\\n:]+/).map(s => s.trim()).filter(Boolean);
@@ -2521,7 +2580,7 @@ export function renderHtmlDashboard(
       const p = document.getElementById('a-provider').value;
       if (p === 'gemini') { document.getElementById('a-model').value = 'gemini-4-hydrogen'; document.getElementById('a-url').value = ''; document.getElementById('a-env').value = 'GEMINI_API_KEY'; }
       else if (p === 'claude') { document.getElementById('a-model').value = 'claude-3-5-sonnet-20241022'; document.getElementById('a-url').value = ''; document.getElementById('a-env').value = 'ANTHROPIC_API_KEY'; }
-      else if (p === 'nvidia') { document.getElementById('a-model').value = 'qwen/qwen2.5-coder-32b-instruct'; document.getElementById('a-url').value = 'https://integrate.api.nvidia.com/v1'; document.getElementById('a-env').value = 'NVIDIA_API_KEY'; }
+      else if (p === 'nvidia') { document.getElementById('a-model').value = 'nvidia/nemotron-3.5-super-vl-120b-a12b'; document.getElementById('a-url').value = 'https://integrate.api.nvidia.com/v1'; document.getElementById('a-env').value = 'NVIDIA_API_KEY'; }
       else if (p === 'ollama') { document.getElementById('a-model').value = 'qwen2.5-coder:7b'; document.getElementById('a-url').value = 'http://localhost:11434'; document.getElementById('a-env').value = ''; }
       else if (p === 'openai-compatible') { document.getElementById('a-model').value = 'local-model'; document.getElementById('a-url').value = 'http://localhost:1234/v1'; document.getElementById('a-env').value = 'LOCAL_API_KEY'; }
       else { document.getElementById('a-model').value = 'mock-evaluator'; document.getElementById('a-url').value = ''; document.getElementById('a-env').value = ''; }
@@ -2834,7 +2893,23 @@ export function renderHtmlDashboard(
           id: 'nvidia-nim',
           title: 'NVIDIA NIM (Open API)',
           envHint: 'NVIDIA_API_KEY',
-          models: ['qwen/qwen2.5-coder-32b-instruct', 'meta/llama-3.3-70b-instruct', 'deepseek-ai/deepseek-r1', 'nvidia/llama-3.1-nemotron-70b-instruct'],
+          models: state.nvidiaLiveModels.length
+            ? state.nvidiaLiveModels
+            : [
+                'nvidia/nemotron-3.5-super-vl-120b-a12b',
+                'nvidia/nemotron-3-ultra-550b-a55b',
+                'nvidia/nemotron-3.5-lightning-30b-a3b',
+                'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+                'nvidia/nemotron-3.5-bolt-e4b',
+                'mistralai/mistral-large-4-1t-a52b',
+                'moonshotai/kimi-k3.1-pro',
+                'z-ai/glm-5.3-flash',
+                'minimaxai/minimax-m3.1-flash',
+                'bigcode/starcoder2-15b',
+                'google/gemma-3-12b-it',
+                'qwen/qwen3-coder-480b-a35b-instruct',
+                'deepseek-ai/deepseek-v4-flash',
+              ],
           hasBaseUrl: true,
         },
         {
@@ -2922,6 +2997,14 @@ export function renderHtmlDashboard(
         instBtn.onclick = () => editAgentInSettings(profile);
         leftBtns.appendChild(testBtn);
         leftBtns.appendChild(instBtn);
+        if (p.id === 'nvidia-nim') {
+          const syncBtn = document.createElement('button');
+          syncBtn.className = 'text-[11px] text-sub hover:text-main';
+          syncBtn.textContent = 'Sync Live';
+          syncBtn.title = 'Fetch live model IDs from integrate.api.nvidia.com/v1/models';
+          syncBtn.onclick = () => syncNvidiaCatalog(syncBtn);
+          leftBtns.appendChild(syncBtn);
+        }
 
         const useBtn = document.createElement('button');
         const isPending = Boolean(testResult && testResult.pending);
@@ -2936,6 +3019,35 @@ export function renderHtmlDashboard(
         card.appendChild(top);
         card.appendChild(actions);
         grid.appendChild(card);
+      }
+    }
+
+    async function syncNvidiaCatalog(btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Syncing...';
+      }
+      try {
+        const res = await fetch('/api/models/nvidia-catalog');
+        const data = await readJsonSafe(res);
+        if (Array.isArray(data.models) && data.models.length > 0) {
+          state.nvidiaLiveModels = data.models;
+          state.modelTestStatus.set('nvidia-nim', {
+            ok: Boolean(data.ok),
+            pending: false,
+            message: data.ok
+              ? 'Synced ' + (data.liveCount || data.models.length) + ' live models from integrate.api.nvidia.com'
+              : 'Offline fallback: loaded ' + data.models.length + ' curated NVIDIA models',
+          });
+          renderProviderCards();
+        }
+      } catch (err) {
+        logOutput('NVIDIA catalog sync failed: ' + String(err));
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Sync Live';
+        }
       }
     }
 
@@ -6379,6 +6491,17 @@ export function renderHtmlDashboard(
       applyLivePreviewSetting();
       initResizers();
       initPwaLifecycle();
+      if (window.veriqDesktop && window.veriqDesktop.isElectron) {
+        const envBtn1 = document.getElementById('open-desktop-env-btn');
+        const envBtn2 = document.getElementById('open-desktop-env-agents-btn');
+        const pwaBtn = document.getElementById('pwa-install-btn');
+        if (envBtn1 && typeof window.veriqDesktop.openEnvFile === 'function') envBtn1.classList.remove('hidden');
+        if (envBtn2 && typeof window.veriqDesktop.openEnvFile === 'function') envBtn2.classList.remove('hidden');
+        if (pwaBtn) pwaBtn.classList.add('hidden');
+        window.addEventListener('focus', () => {
+          refreshServerModelsEnv();
+        });
+      }
       try {
         const preferred = INITIAL_SESSION.selectedModelId || localStorage.getItem('veriq.selectedModelId');
         if (preferred && state.models.some(m => m.id === preferred)) {

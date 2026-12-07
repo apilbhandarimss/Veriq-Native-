@@ -50,6 +50,58 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
 const WORKSPACE_ROOT = process.cwd();
 
+const SYSTEM_MANAGED_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "SHELL",
+  "HOST",
+  "PORT",
+  "NODE_OPTIONS",
+  "ELECTRON_RUN_AS_NODE",
+  "VERIQ_CACHE_DIR",
+  "VERIQ_DEFAULT_WORKSPACE",
+  "VERIQ_ENV_FILE_PATH",
+]);
+const desktopLoadedEnvKeys = new Set<string>();
+
+function syncDesktopEnvFile(): void {
+  const envFile = (process.env.VERIQ_ENV_FILE_PATH || "").trim();
+  if (!envFile || !fs.existsSync(envFile)) return;
+  try {
+    const raw = fs.readFileSync(envFile, "utf-8");
+    const nextMap = new Map<string, string>();
+    for (const rawLine of raw.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const k = line.slice(0, eq).trim();
+      let v = line.slice(eq + 1).trim();
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+        v = v.slice(1, -1);
+      }
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(k)) continue;
+      if (SYSTEM_MANAGED_ENV_KEYS.has(k.toUpperCase())) continue;
+      if (v) nextMap.set(k, v);
+    }
+    for (const prevKey of desktopLoadedEnvKeys) {
+      if (!nextMap.has(prevKey)) {
+        delete process.env[prevKey];
+        desktopLoadedEnvKeys.delete(prevKey);
+      }
+    }
+    for (const [k, v] of nextMap.entries()) {
+      if (!(k in process.env) || desktopLoadedEnvKeys.has(k)) {
+        process.env[k] = v;
+        desktopLoadedEnvKeys.add(k);
+      }
+    }
+  } catch {
+    // Ignore transient read errors while external editor writes
+  }
+}
+
 const PROTECTED_ROOTS = new Set(["src", "node_modules", "dist", ".git", ".veriq_cache"]);
 const PROTECTED_FILES = new Set(["package.json", "package-lock.json", "tsconfig.json", ".env", ".env.example"]);
 
@@ -1159,6 +1211,7 @@ app.delete("/api/fs/entry", (req: Request, res: Response) => {
 
 // Model Registry APIs (secrets read server-side from process.env only)
 app.get("/api/models", (_req: Request, res: Response) => {
+  syncDesktopEnvFile();
   res.json({
     models: modelRegistry.list(),
     envStatus: modelRegistry.getEnvStatus(),
@@ -1359,6 +1412,64 @@ app.get("/api/models/discover-local", async (req: Request, res: Response) => {
   });
 });
 
+app.get("/api/models/nvidia-catalog", async (_req: Request, res: Response) => {
+  syncDesktopEnvFile();
+  const fallback = [
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "mistralai/mistral-large-4-1t-a52b",
+    "moonshotai/kimi-k3.1-pro",
+    "z-ai/glm-5.3-flash",
+    "minimaxai/minimax-m3.1-flash",
+    "bigcode/starcoder2-15b",
+    "google/gemma-3-12b-it",
+    "qwen/qwen3-coder-480b-a35b-instruct",
+    "deepseek-ai/deepseek-v4-flash",
+  ];
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const headers: Record<string, string> = {};
+    if (process.env.NVIDIA_API_KEY) {
+      headers.Authorization = `Bearer ${process.env.NVIDIA_API_KEY}`;
+    }
+    const resp = await fetch("https://integrate.api.nvidia.com/v1/models", {
+      headers,
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      res.json({ ok: false, source: "fallback", models: fallback });
+      return;
+    }
+    const data = (await resp.json()) as { data?: Array<{ id?: string }> };
+    const excludePattern = /(embed|safety|guard|clip|detector|translate|pii|cosmos|ising|rerank|bge-|nvclip)/i;
+    const liveIds = (data.data || [])
+      .map((m) => String(m.id || "").trim())
+      .filter((id) => id.length > 0 && !excludePattern.test(id));
+    const priority = (id: string): number => {
+      if (/coder|starcoder|nemotron-3\.5-super|nemotron-3-ultra|deepseek|qwen3|mistral-large|kimi/i.test(id)) return 0;
+      if (/nemotron/i.test(id)) return 1;
+      return 2;
+    };
+    liveIds.sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
+    const merged = Array.from(new Set([...liveIds, ...fallback]));
+    res.json({
+      ok: true,
+      source: "live",
+      liveCount: liveIds.length,
+      models: merged,
+    });
+  } catch {
+    res.json({ ok: false, source: "fallback", models: fallback });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 app.post("/api/models/use-local", (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as {
@@ -1389,6 +1500,7 @@ app.post("/api/models/use-local", (req: Request, res: Response) => {
 });
 
 app.post("/api/models/:id/test", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   const profile = modelRegistry.get(String(req.params.id || ""));
   if (!profile) {
     res.status(404).json({ ok: false, message: "Model profile not found." });
@@ -1999,6 +2111,7 @@ app.get("/api/report.md", async (req: Request, res: Response) => {
 });
 
 app.post("/api/review", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   try {
     const body = (req.body || {}) as {
       path?: string;
@@ -2040,6 +2153,7 @@ app.post("/api/review", async (req: Request, res: Response) => {
 });
 
 app.post("/api/review/file", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   try {
     const body = (req.body || {}) as {
       root?: string;
@@ -2112,6 +2226,7 @@ const FIX_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 app.post("/api/review/fix", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   try {
     const body = (req.body || {}) as {
       root?: string;
