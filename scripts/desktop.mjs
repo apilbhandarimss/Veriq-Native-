@@ -10,11 +10,12 @@ const STAGE_DIR = path.join(ELECTRON_DIR, ".stage", "veriq-runtime");
 const isWin = process.platform === "win32";
 const npmCmd = isWin ? "npm.cmd" : "npm";
 
-function run(cmd, args, cwd = ROOT) {
+function run(cmd, args, cwd = ROOT, extraEnv = {}) {
   const res = spawnSync(cmd, args, {
     cwd,
     stdio: "inherit",
     shell: isWin,
+    env: { ...process.env, ...extraEnv },
   });
   if (res.status !== 0) {
     process.exit(res.status ?? 1);
@@ -70,7 +71,7 @@ if (mode === "build") {
   run(npmCmd, ["run", "build"], ROOT);
   stagePackagedRuntime();
   console.log("[Veriq Desktop] Packaging standalone Electron executable...");
-  run(npmCmd, ["run", "dist"], ELECTRON_DIR);
+  run(npmCmd, ["run", "dist"], ELECTRON_DIR, { CSC_IDENTITY_AUTO_DISCOVERY: "false" });
 } else {
   console.log("[Veriq Desktop] Building offline CSS & launching Electron...");
   run(npmCmd, ["run", "build"], ROOT);
