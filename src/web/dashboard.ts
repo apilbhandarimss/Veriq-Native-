@@ -187,8 +187,8 @@ export function renderHtmlDashboard(
 <body class="h-screen flex flex-col overflow-hidden select-none">
 
   <!-- Top Workbench & VS Code Menu Bar -->
-  <header class="h-11 shrink-0 border-b border-hairline bg-panel px-3 flex items-center justify-between gap-3 relative z-30">
-    <div class="flex items-center gap-2 min-w-0">
+  <header class="min-h-11 py-1 shrink-0 border-b border-hairline bg-panel px-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 relative z-30">
+    <div class="flex flex-wrap items-center gap-2 min-w-0">
       <div class="flex items-center gap-1.5 shrink-0" title="Veriq IDE">
         <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true" class="shrink-0 rounded">
           <rect width="512" height="512" rx="96" fill="#131519"/>
@@ -202,7 +202,7 @@ export function renderHtmlDashboard(
       </div>
 
       <!-- VS Code Menu Bar -->
-      <div id="vscode-menubar" class="hidden sm:flex items-center gap-0.5 text-xs text-sub relative shrink-0 ml-1">
+      <div id="vscode-menubar" class="flex flex-wrap items-center gap-0.5 text-xs text-sub relative shrink-0 ml-0.5">
         <div class="relative vmenu-wrap">
           <button type="button" onclick="toggleTopMenu('file', event)" class="px-2 py-1 rounded hover-item hover:text-main transition-colors">File</button>
           <div id="vmenu-file" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
