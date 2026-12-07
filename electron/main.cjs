@@ -6,10 +6,20 @@ const path = require("node:path");
 const ROOT_DIR = app.isPackaged
   ? path.join(process.resourcesPath, "veriq-runtime")
   : path.resolve(__dirname, "..");
+const ICON_PATH = path.join(__dirname, "build", "icon.png");
 let mainWindow = null;
 let serverProc = null;
+let cachedServerUrl = null;
+
+function runUiAction(expr) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.executeJavaScript(expr).catch(() => {});
+}
 
 function startVeriqServer() {
+  if (cachedServerUrl && serverProc && !serverProc.killed) {
+    return Promise.resolve(cachedServerUrl);
+  }
   return new Promise((resolve, reject) => {
     const distEntry = path.join(ROOT_DIR, "dist", "server.js");
     const tsEntry = path.join(ROOT_DIR, "src", "server.ts");
@@ -32,6 +42,7 @@ function startVeriqServer() {
       cwd: ROOT_DIR,
       env,
       shell: process.platform === "win32" && !useCompiled,
+      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -50,6 +61,7 @@ function startVeriqServer() {
       if (match && !settled) {
         settled = true;
         clearTimeout(timeout);
+        cachedServerUrl = match[1];
         resolve(match[1]);
       }
     });
@@ -69,10 +81,32 @@ function startVeriqServer() {
 }
 
 function buildAppMenu() {
+  const isMac = process.platform === "darwin";
   const template = [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: "about" },
+              { type: "separator" },
+              { label: "Settings...", accelerator: "Cmd+,", click: () => runUiAction("openSettingsModal('general')") },
+              { type: "separator" },
+              { role: "services" },
+              { type: "separator" },
+              { role: "hide" },
+              { role: "hideOthers" },
+              { role: "unhide" },
+              { type: "separator" },
+              { role: "quit" },
+            ],
+          },
+        ]
+      : []),
     {
       label: "File",
       submenu: [
+        { label: "New File...", accelerator: "CmdOrCtrl+N", click: () => runUiAction("promptInlineCreate('file')") },
         {
           label: "Open Folder...",
           accelerator: "CmdOrCtrl+O",
@@ -83,14 +117,14 @@ function buildAppMenu() {
             });
             if (!res.canceled && res.filePaths[0]) {
               const target = JSON.stringify(res.filePaths[0]);
-              mainWindow.webContents.executeJavaScript(
-                `if (typeof openWorkspacePathDirect === 'function') openWorkspacePathDirect(${target});`
-              );
+              runUiAction(`if (typeof openWorkspacePathDirect === 'function') openWorkspacePathDirect(${target});`);
             }
           },
         },
+        { label: "Save", accelerator: "CmdOrCtrl+S", click: () => runUiAction("saveActiveFile()") },
+        { label: "Close Tab", accelerator: "CmdOrCtrl+W", click: () => runUiAction("if (state.activeFile) closeTab(state.activeFile);") },
         { type: "separator" },
-        { role: "quit" },
+        isMac ? { role: "close" } : { role: "quit" },
       ],
     },
     {
@@ -103,11 +137,34 @@ function buildAppMenu() {
         { role: "copy" },
         { role: "paste" },
         { role: "selectAll" },
+        { type: "separator" },
+        { label: "Find in File", accelerator: "CmdOrCtrl+F", click: () => runUiAction("runEditorCommand('actions.find')") },
+        { label: "Replace in File", accelerator: "CmdOrCtrl+H", click: () => runUiAction("runEditorCommand('editor.action.startFindReplaceAction')") },
+        { label: "Format Document", click: () => runUiAction("formatActiveFile()") },
+      ],
+    },
+    {
+      label: "Selection",
+      submenu: [
+        { role: "selectAll" },
+        { label: "Duplicate Line Down", click: () => runUiAction("runEditorCommand('editor.action.copyLinesDownAction')") },
+        { label: "Move Line Up", click: () => runUiAction("runEditorCommand('editor.action.moveLinesUpAction')") },
+        { label: "Move Line Down", click: () => runUiAction("runEditorCommand('editor.action.moveLinesDownAction')") },
+        { label: "Toggle Line Comment", accelerator: "CmdOrCtrl+/", click: () => runUiAction("runEditorCommand('editor.action.commentLine')") },
       ],
     },
     {
       label: "View",
       submenu: [
+        { label: "Command Palette...", accelerator: "CmdOrCtrl+Shift+P", click: () => runUiAction("openPalette(true)") },
+        { type: "separator" },
+        { label: "Explorer", click: () => runUiAction("setSidebarView('explorer')") },
+        { label: "Search", click: () => runUiAction("setSidebarView('search')") },
+        { label: "Source Control (Git)", click: () => runUiAction("setSidebarView('git')") },
+        { label: "Problems / Review", accelerator: "CmdOrCtrl+Shift+M", click: () => runUiAction("toggleProblemsPanel()") },
+        { label: "Terminal", accelerator: "CmdOrCtrl+`", click: () => runUiAction("openTerminalTab()") },
+        { label: "Toggle Primary Sidebar", accelerator: "CmdOrCtrl+B", click: () => runUiAction("executeShortcutAction('toggleSidebar')") },
+        { type: "separator" },
         { role: "reload" },
         { role: "toggleDevTools" },
         { type: "separator" },
@@ -115,6 +172,22 @@ function buildAppMenu() {
         { role: "zoomIn" },
         { role: "zoomOut" },
         { role: "togglefullscreen" },
+      ],
+    },
+    {
+      label: "Go",
+      submenu: [
+        { label: "Quick Open File...", accelerator: "CmdOrCtrl+P", click: () => runUiAction("openPalette(false)") },
+        { label: "Go to Line...", accelerator: "CmdOrCtrl+G", click: () => runUiAction("runEditorCommand('editor.action.gotoLine')") },
+        { label: "Go to Symbol...", click: () => runUiAction("runEditorCommand('editor.action.quickOutline')") },
+      ],
+    },
+    {
+      label: "Run",
+      submenu: [
+        { label: "Build Active Target", accelerator: "CmdOrCtrl+Shift+B", click: () => runUiAction("buildActiveTarget()") },
+        { label: "Run Active Target", accelerator: "F5", click: () => runUiAction("runActiveTarget()") },
+        { label: "Run AI / Code Review", accelerator: "CmdOrCtrl+Shift+R", click: () => runUiAction("runWorkspaceReview()") },
       ],
     },
   ];
@@ -130,6 +203,7 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: "Veriq — Code Editor & Review",
+    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     backgroundColor: "#131519",
     autoHideMenuBar: false,
     webPreferences: {
@@ -137,6 +211,10 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -159,6 +237,13 @@ ipcMain.handle("veriq:open-folder", async () => {
 });
 
 app.whenReady().then(async () => {
+  if (process.platform === "darwin" && app.dock && fs.existsSync(ICON_PATH)) {
+    try {
+      app.dock.setIcon(ICON_PATH);
+    } catch {
+      // Ignore invalid icon
+    }
+  }
   buildAppMenu();
   try {
     await createWindow();
@@ -168,11 +253,21 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on("window-all-closed", () => {
-  if (serverProc && !serverProc.killed) {
-    serverProc.kill("SIGTERM");
+app.on("activate", async () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    try {
+      await createWindow();
+    } catch (err) {
+      dialog.showErrorBox("Veriq Startup Error", err instanceof Error ? err.message : String(err));
+    }
   }
+});
+
+app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
+    if (serverProc && !serverProc.killed) {
+      serverProc.kill("SIGTERM");
+    }
     app.quit();
   }
 });

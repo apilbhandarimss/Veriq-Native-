@@ -52,6 +52,7 @@ async function configureEnvFile(rl) {
       ["GEMINI_API_KEY", "Google Gemini API key (optional)"],
       ["ANTHROPIC_API_KEY", "Anthropic Claude API key (optional)"],
       ["OPENAI_API_KEY", "OpenAI API key (optional)"],
+      ["NVIDIA_API_KEY", "NVIDIA NIM Open API key (optional)"],
       ["OLLAMA_HOST", "Ollama host URL (default http://localhost:11434)"],
     ];
     for (const [k, label] of keys) {

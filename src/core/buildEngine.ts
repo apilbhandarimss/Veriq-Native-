@@ -925,46 +925,174 @@ export async function runProjectTarget(
   };
 }
 
-const terminalSessions = new Map<string, string>();
+export interface ShellOption {
+  id: string;
+  label: string;
+  path: string;
+  kind: "powershell" | "cmd" | "gitbash" | "wsl" | "bash" | "zsh" | "fish" | "sh";
+}
+
+interface TerminalSessionState {
+  cwd: string;
+  shellPath: string;
+}
+
+const terminalSessions = new Map<string, TerminalSessionState>();
+
+export function detectAvailableShells(): ShellOption[] {
+  const shells: ShellOption[] = [];
+  const seenPaths = new Set<string>();
+  const addShell = (opt: ShellOption) => {
+    const key = opt.path.toLowerCase();
+    if (!seenPaths.has(key)) {
+      seenPaths.add(key);
+      shells.push(opt);
+    }
+  };
+
+  if (process.platform === "win32") {
+    const sysRoot = process.env.SystemRoot || "C:\\Windows";
+    const psExe = path.join(sysRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    addShell({
+      id: "powershell",
+      label: "PowerShell",
+      path: fs.existsSync(psExe) ? psExe : "powershell.exe",
+      kind: "powershell",
+    });
+
+    const pwshCandidates = [
+      path.join(process.env.ProgramFiles || "C:\\Program Files", "PowerShell", "7", "pwsh.exe"),
+      path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "PowerShell", "7", "pwsh.exe"),
+    ];
+    for (const p of pwshCandidates) {
+      if (fs.existsSync(p)) {
+        addShell({ id: "pwsh", label: "PowerShell 7 (pwsh)", path: p, kind: "powershell" });
+        break;
+      }
+    }
+
+    const cmdExe = process.env.ComSpec || path.join(sysRoot, "System32", "cmd.exe");
+    addShell({ id: "cmd", label: "Command Prompt (cmd)", path: cmdExe, kind: "cmd" });
+
+    const gitBashCandidates = [
+      path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "bin", "bash.exe"),
+      path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Git", "bin", "bash.exe"),
+      path.join(os.homedir(), "AppData", "Local", "Programs", "Git", "bin", "bash.exe"),
+    ];
+    for (const gb of gitBashCandidates) {
+      if (fs.existsSync(gb)) {
+        addShell({ id: "gitbash", label: "Git Bash", path: gb, kind: "gitbash" });
+        break;
+      }
+    }
+
+    const wslExe = path.join(sysRoot, "System32", "wsl.exe");
+    if (fs.existsSync(wslExe)) {
+      addShell({ id: "wsl", label: "WSL (Linux)", path: wslExe, kind: "wsl" });
+    }
+    return shells;
+  }
+
+  const posixCandidates: Array<{ id: string; label: string; kind: ShellOption["kind"]; paths: string[] }> = [
+    { id: "bash", label: "Bash", kind: "bash", paths: ["/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash"] },
+    { id: "zsh", label: "Zsh", kind: "zsh", paths: ["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"] },
+    { id: "fish", label: "Fish", kind: "fish", paths: ["/usr/bin/fish", "/usr/local/bin/fish", "/opt/homebrew/bin/fish"] },
+    { id: "sh", label: "POSIX sh", kind: "sh", paths: ["/bin/sh", "/usr/bin/sh"] },
+  ];
+  const envShell = process.env.SHELL;
+  if (envShell && fs.existsSync(envShell)) {
+    const base = path.basename(envShell).toLowerCase();
+    const kind: ShellOption["kind"] = base.includes("zsh")
+      ? "zsh"
+      : base.includes("fish")
+      ? "fish"
+      : base.includes("bash")
+      ? "bash"
+      : "sh";
+    addShell({ id: base, label: `${base} (default)`, path: envShell, kind });
+  }
+  for (const item of posixCandidates) {
+    for (const p of item.paths) {
+      if (fs.existsSync(p)) {
+        addShell({ id: item.id, label: item.label, path: p, kind: item.kind });
+        break;
+      }
+    }
+  }
+  if (shells.length === 0) {
+    addShell({ id: "sh", label: "sh", path: "/bin/sh", kind: "sh" });
+  }
+  return shells;
+}
+
+function classifyShellKind(shellPath: string): ShellOption["kind"] {
+  const base = path.basename(shellPath).toLowerCase();
+  if (base.includes("pwsh") || base.includes("powershell")) return "powershell";
+  if (base === "cmd.exe" || base === "cmd") return "cmd";
+  if (base.includes("wsl")) return "wsl";
+  if (process.platform === "win32" && base.includes("bash")) return "gitbash";
+  if (base.includes("fish")) return "fish";
+  if (base.includes("zsh")) return "zsh";
+  if (base.includes("bash")) return "bash";
+  return "sh";
+}
+
+function getOrInitTerminalSession(projectDir: string, sessionId?: string): TerminalSessionState {
+  const key = sessionId || projectDir;
+  let state = terminalSessions.get(key);
+  const available = detectAvailableShells();
+  if (!state) {
+    state = {
+      cwd: projectDir,
+      shellPath: available[0]?.path || (process.platform === "win32" ? "powershell.exe" : "/bin/sh"),
+    };
+    terminalSessions.set(key, state);
+  } else {
+    if (!fs.existsSync(state.cwd)) state.cwd = projectDir;
+    if (!state.shellPath) state.shellPath = available[0]?.path || "/bin/sh";
+  }
+  return state;
+}
+
+export function setTerminalSessionShell(projectDir: string, sessionId: string | undefined, shellIdOrPath: string): void {
+  const state = getOrInitTerminalSession(projectDir, sessionId);
+  const available = detectAvailableShells();
+  const match = available.find(
+    (s) => s.id === shellIdOrPath || s.path.toLowerCase() === shellIdOrPath.toLowerCase()
+  );
+  if (match) {
+    state.shellPath = match.path;
+  }
+}
 
 export function getDeviceTerminalMeta(projectDir: string, sessionId?: string): {
   cwd: string;
   relCwd: string;
   shell: string;
+  shellKind: ShellOption["kind"];
+  availableShells: ShellOption[];
   user: string;
   host: string;
 } {
-  const key = sessionId || projectDir;
-  let cwd = terminalSessions.get(key);
-  if (!cwd || !fs.existsSync(cwd)) {
-    cwd = projectDir;
-    terminalSessions.set(key, cwd);
-  }
-  let rel = path.relative(path.dirname(projectDir), cwd).split(path.sep).join("/");
-  if (!rel || rel.startsWith("..")) rel = cwd;
+  const state = getOrInitTerminalSession(projectDir, sessionId);
+  let rel = path.relative(path.dirname(projectDir), state.cwd).split(path.sep).join("/");
+  if (!rel || rel.startsWith("..")) rel = state.cwd;
   let user = "dev";
   try {
     user = os.userInfo().username || "dev";
   } catch {
-    user = process.env.USER || "dev";
+    user = process.env.USER || process.env.USERNAME || "dev";
   }
   const host = (os.hostname() || "device").split(".")[0];
-  let shell = process.env.SHELL || "";
-  if (!shell) {
-    if (process.platform === "win32") {
-      const psPath = path.join(
-        process.env.SystemRoot || "C:\\Windows",
-        "System32",
-        "WindowsPowerShell",
-        "v1.0",
-        "powershell.exe"
-      );
-      shell = fs.existsSync(psPath) ? psPath : process.env.ComSpec || "cmd.exe";
-    } else {
-      shell = fs.existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh";
-    }
-  }
-  return { cwd, relCwd: rel, shell, user, host };
+  return {
+    cwd: state.cwd,
+    relCwd: rel,
+    shell: state.shellPath,
+    shellKind: classifyShellKind(state.shellPath),
+    availableShells: detectAvailableShells(),
+    user,
+    host,
+  };
 }
 
 export async function runWorkspaceTerminalCommand(
@@ -972,8 +1100,22 @@ export async function runWorkspaceTerminalCommand(
   commandLine: string,
   toolchain: ToolchainSettings,
   sessionId?: string,
-  envVars: EnvVarEntry[] = []
-): Promise<ExecResult & { cwd?: string; relCwd?: string; shell?: string; user?: string; host?: string }> {
+  envVars: EnvVarEntry[] = [],
+  requestedShell?: string
+): Promise<
+  ExecResult & {
+    cwd?: string;
+    relCwd?: string;
+    shell?: string;
+    shellKind?: ShellOption["kind"];
+    availableShells?: ShellOption[];
+    user?: string;
+    host?: string;
+  }
+> {
+  if (requestedShell) {
+    setTerminalSessionShell(projectDir, sessionId, requestedShell);
+  }
   const trimmed = String(commandLine || "").trim();
   const meta = getDeviceTerminalMeta(projectDir, sessionId);
   if (!trimmed) {
@@ -981,17 +1123,18 @@ export async function runWorkspaceTerminalCommand(
   }
 
   const env = buildAugmentedEnv(toolchain, envVars);
-  const key = sessionId || projectDir;
-  let currentCwd = meta.cwd;
+  const session = getOrInitTerminalSession(projectDir, sessionId);
+  const currentCwd = session.cwd;
 
-  // Handle pure single `cd` directly so working directory persists cleanly
+  // Handle pure single `cd` directly so working directory persists cleanly across shells
   if ((trimmed === "cd" || /^cd\s+/.test(trimmed)) && !/[;&|]/.test(trimmed)) {
     const arg = trimmed === "cd" ? "" : trimmed.slice(2).trim().replace(/^["']|["']$/g, "");
-    const targetDir = !arg || arg === "~"
-      ? projectDir
-      : arg.startsWith("~/")
-      ? path.resolve(os.homedir(), arg.slice(2))
-      : path.resolve(currentCwd, arg);
+    const targetDir =
+      !arg || arg === "~"
+        ? projectDir
+        : arg.startsWith("~/") || arg.startsWith("~\\")
+        ? path.resolve(os.homedir(), arg.slice(2))
+        : path.resolve(currentCwd, arg);
     if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
       return {
         ok: false,
@@ -1004,7 +1147,7 @@ export async function runWorkspaceTerminalCommand(
         ...meta,
       };
     }
-    terminalSessions.set(key, targetDir);
+    session.cwd = targetDir;
     const nextMeta = getDeviceTerminalMeta(projectDir, sessionId);
     return {
       ok: true,
@@ -1026,40 +1169,39 @@ export async function runWorkspaceTerminalCommand(
     return { ...built, ...meta };
   }
 
-  // Execute directly via device shell (PowerShell/cmd on Windows; bash/zsh/sh/fish on POSIX)
   const marker = `__VERIQ_PWD_${Date.now()}__`;
-  const shellName = path.basename(meta.shell).toLowerCase();
-  let execShell: string;
+  const kind = meta.shellKind;
+  let execShell = meta.shell;
   let shellArgs: string[];
 
-  if (process.platform === "win32") {
-    if (shellName === "powershell.exe" || shellName === "powershell" || shellName === "pwsh.exe" || shellName === "pwsh") {
-      execShell = meta.shell;
-      shellArgs = [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `${trimmed}; $__veriq_ec = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }; [Console]::Error.WriteLine("${marker}" + (Get-Location).Path); exit $__veriq_ec`,
-      ];
-    } else {
-      execShell = process.env.ComSpec || "cmd.exe";
-      shellArgs = ["/d", "/c", `${trimmed} & echo ${marker}%CD% 1>&2`];
-    }
+  if (kind === "powershell") {
+    shellArgs = [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `${trimmed}; $__veriq_ec = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }; [Console]::Error.WriteLine("${marker}" + (Get-Location).Path); exit $__veriq_ec`,
+    ];
+  } else if (kind === "cmd") {
+    execShell = meta.shell || process.env.ComSpec || "cmd.exe";
+    shellArgs = ["/d", "/c", `${trimmed} & call echo ${marker}%CD% 1>&2`];
+  } else if (kind === "wsl") {
+    shellArgs = [
+      "-e",
+      "sh",
+      "-c",
+      `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
+    ];
+  } else if (kind === "fish") {
+    shellArgs = [
+      "-c",
+      `${trimmed}\nset __veriq_ec $status\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
+    ];
   } else {
-    shellArgs =
-      shellName === "fish"
-        ? ["-c", `${trimmed}\nset __veriq_ec $status\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`]
-        : [
-            "-c",
-            `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
-          ];
-
-    execShell = ["bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "fish"].includes(shellName)
-      ? meta.shell
-      : fs.existsSync("/bin/bash")
-      ? "/bin/bash"
-      : "/bin/sh";
+    shellArgs = [
+      "-c",
+      `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
+    ];
   }
 
   const res = await spawnSafe(execShell, shellArgs, currentCwd, env, 30000);
@@ -1068,7 +1210,7 @@ export async function runWorkspaceTerminalCommand(
   if (pwdMatch && pwdMatch[1]) {
     const nextPwd = pwdMatch[1].trim();
     if (nextPwd && fs.existsSync(nextPwd)) {
-      terminalSessions.set(key, nextPwd);
+      session.cwd = nextPwd;
     }
     cleanStderr = cleanStderr.replace(pwdMatch[0], "").trimEnd();
   }

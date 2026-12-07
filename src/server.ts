@@ -28,7 +28,19 @@ import {
   runWorkspaceTerminalCommand,
   saveProjectTargets,
   scaffoldProject,
+  setTerminalSessionShell,
 } from "./core/buildEngine.js";
+import {
+  getGitDiff,
+  getGitStatus,
+  gitCommit,
+  gitDiscardFile,
+  gitInitRepo,
+  gitPullRepo,
+  gitPushRepo,
+  gitStageFile,
+  gitUnstageFile,
+} from "./core/gitEngine.js";
 import { buildProjectDescriptionMarkdown } from "./core/descriptionGenerator.js";
 import { GeminiProvider, getProvider, getProviderFromProfile } from "./providers/index.js";
 import { MarkdownReporter } from "./reporters/markdown.js";
@@ -803,9 +815,24 @@ app.get("/api/terminal/info", (req: Request, res: Response) => {
   }
 });
 
+app.post("/api/terminal/shell", (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; sessionId?: string; shell?: string };
+    const rootName = body.root || "demo_repo";
+    const { fullPath } = resolveWorkspaceFolder(rootName);
+    const sessionId = body.sessionId || rootName;
+    if (typeof body.shell === "string" && body.shell.trim()) {
+      setTerminalSessionShell(fullPath, sessionId, body.shell.trim());
+    }
+    res.json(getDeviceTerminalMeta(fullPath, sessionId));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
 app.post("/api/terminal/exec", async (req: Request, res: Response) => {
   try {
-    const body = (req.body || {}) as { root?: string; command?: string; sessionId?: string };
+    const body = (req.body || {}) as { root?: string; command?: string; sessionId?: string; shell?: string };
     const rootName = body.root || "demo_repo";
     const { fullPath } = resolveWorkspaceFolder(rootName);
     const cfg = settingsStore.get();
@@ -814,9 +841,117 @@ app.post("/api/terminal/exec", async (req: Request, res: Response) => {
       String(body.command || ""),
       cfg.toolchain,
       body.sessionId || rootName,
-      cfg.envVars
+      cfg.envVars,
+      typeof body.shell === "string" && body.shell.trim() ? body.shell.trim() : undefined
     );
     res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+// Git Source Control APIs
+app.get("/api/git/status", async (req: Request, res: Response) => {
+  try {
+    const rootParam = typeof req.query.root === "string" ? req.query.root : "demo_repo";
+    const { fullPath } = resolveWorkspaceFolder(rootParam);
+    const status = await getGitStatus(fullPath);
+    res.json(status);
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.get("/api/git/diff", async (req: Request, res: Response) => {
+  try {
+    const rootParam = typeof req.query.root === "string" ? req.query.root : "demo_repo";
+    const fileParam = typeof req.query.path === "string" ? req.query.path : "";
+    const staged = req.query.staged === "1" || req.query.staged === "true";
+    const { fullPath } = resolveWorkspaceFolder(rootParam);
+    const result = await getGitDiff(fullPath, fileParam, staged);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/stage", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; path?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    await gitStageFile(fullPath, body.path);
+    res.json(await getGitStatus(fullPath));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/unstage", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; path?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    await gitUnstageFile(fullPath, body.path);
+    res.json(await getGitStatus(fullPath));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/discard", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; path?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    if (!body.path) throw new Error("File path is required.");
+    await gitDiscardFile(fullPath, body.path);
+    res.json(await getGitStatus(fullPath));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/commit", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; message?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitCommit(fullPath, String(body.message || ""));
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/init", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitInitRepo(fullPath);
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/pull", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitPullRepo(fullPath);
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/push", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitPushRepo(fullPath);
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
   }
@@ -1397,10 +1532,11 @@ app.post("/api/models/:id/test", async (req: Request, res: Response) => {
   const token = profile.envKeyVar ? process.env[profile.envKeyVar] : undefined;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  if (base.includes("api.openai.com") && !token) {
+  if ((base.includes("api.openai.com") || base.includes("integrate.api.nvidia.com")) && !token) {
+    const fallbackVar = base.includes("integrate.api.nvidia.com") ? "NVIDIA_API_KEY" : "OPENAI_API_KEY";
     res.json({
       ok: false,
-      message: `${profile.envKeyVar || "OPENAI_API_KEY"} is not set in server environment.`,
+      message: `${profile.envKeyVar || fallbackVar} is not set in server environment.`,
     });
     return;
   }

@@ -26,7 +26,7 @@ function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Buffer 
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const rowStart = y * (stride + 1);
-    raw[rowStart] = 0; // filter type 0 (None)
+    raw[rowStart] = 0;
     raw.set(rgba.subarray(y * stride, (y + 1) * stride), rowStart + 1);
   }
   const compressed = zlib.deflateSync(raw, { level: 9 });
@@ -34,11 +34,11 @@ function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Buffer 
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0; // compression
-  ihdr[11] = 0; // filter
-  ihdr[12] = 0; // interlace
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
 
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   return Buffer.concat([
@@ -77,7 +77,7 @@ function blendPixel(
   rgba[idx + 3] = 255;
 }
 
-function renderVeriqIconPng(size: number, maskable: boolean): Buffer {
+function renderVeriqIconRgba(size: number, maskable: boolean): Uint8Array {
   const rgba = new Uint8Array(size * size * 4);
   const bgR = 0x13;
   const bgG = 0x15;
@@ -95,25 +95,30 @@ function renderVeriqIconPng(size: number, maskable: boolean): Buffer {
   const accentG = 0xde;
   const accentB = 0x80;
 
-  // Maskable icons keep artwork inside inner ~64% safe zone; regular 'any' fills ~82%
-  const scale = maskable ? 0.62 : 0.80;
+  const scale = maskable ? 0.64 : 0.82;
   const half = size * 0.5;
-  const cardHalf = (size * scale) * 0.5;
-  const cardRadius = size * (maskable ? 0.10 : 0.16);
-  const strokeW = size * (maskable ? 0.055 : 0.072);
+  const cardHalf = size * scale * 0.5;
+  const cardRadius = size * (maskable ? 0.1 : 0.16);
+  const strokeW = size * scale * 0.088;
 
-  // Geometric V-check + brackets in normalized [-1, 1] box inside safe area
   const mapX = (nx: number) => half + nx * cardHalf;
   const mapY = (ny: number) => half + ny * cardHalf;
 
-  // Left "<" bracket & Veriq V-check coordinates
-  const vLeft = { x: mapX(-0.42), y: mapY(-0.24) };
-  const vMid = { x: mapX(-0.08), y: mapY(0.30) };
-  const vRight = { x: mapX(0.46), y: mapY(-0.34) };
+  // 'V' strokes
+  const vLeft = { x: mapX(-0.56), y: mapY(-0.32) };
+  const vMid = { x: mapX(-0.30), y: mapY(0.28) };
+  const vRight = { x: mapX(-0.04), y: mapY(-0.32) };
 
-  const dotX = mapX(0.36);
-  const dotY = mapY(0.28);
-  const dotR = size * (maskable ? 0.048 : 0.062);
+  // 'q' bowl + stem
+  const qCenter = { x: mapX(0.26), y: mapY(0.06) };
+  const qRadius = 0.215 * cardHalf;
+  const qStemTop = { x: mapX(0.475), y: mapY(-0.14) };
+  const qStemBot = { x: mapX(0.475), y: mapY(0.52) };
+
+  // Accent dot top-right of Vq
+  const dotX = mapX(0.58);
+  const dotY = mapY(-0.36);
+  const dotR = size * scale * 0.044;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -123,7 +128,6 @@ function renderVeriqIconPng(size: number, maskable: boolean): Buffer {
       rgba[idx + 2] = bgB;
       rgba[idx + 3] = 255;
 
-      // Rounded card surface (for 'any' icon, maskable already fills dark canvas edge-to-edge)
       if (!maskable) {
         const dx = Math.max(0, Math.abs(x + 0.5 - half) - (cardHalf - cardRadius));
         const dy = Math.max(0, Math.abs(y + 0.5 - half) - (cardHalf - cardRadius));
@@ -138,27 +142,97 @@ function renderVeriqIconPng(size: number, maskable: boolean): Buffer {
         }
       }
 
-      // Draw V-check mark with anti-aliased edge
       const px = x + 0.5;
       const py = y + 0.5;
-      const d1 = distToSegment(px, py, vLeft.x, vLeft.y, vMid.x, vMid.y);
-      const d2 = distToSegment(px, py, vMid.x, vMid.y, vRight.x, vRight.y);
-      const dStroke = Math.min(d1, d2) - strokeW * 0.5;
-      if (dStroke < 1.5) {
-        const a = Math.max(0, Math.min(1, 0.85 - dStroke));
+
+      // 'V'
+      const dV1 = distToSegment(px, py, vLeft.x, vLeft.y, vMid.x, vMid.y);
+      const dV2 = distToSegment(px, py, vMid.x, vMid.y, vRight.x, vRight.y);
+
+      // 'q' circle + stem
+      const dQRing = Math.abs(Math.hypot(px - qCenter.x, py - qCenter.y) - qRadius);
+      const dQStem = distToSegment(px, py, qStemTop.x, qStemTop.y, qStemBot.x, qStemBot.y);
+
+      const dGlyph = Math.min(dV1, dV2, dQRing, dQStem) - strokeW * 0.5;
+      if (dGlyph < 1.35) {
+        const a = Math.max(0, Math.min(1, 0.85 - dGlyph));
         blendPixel(rgba, idx, fgR, fgG, fgB, a);
       }
 
-      // Draw crisp verification dot
       const dDot = Math.hypot(px - dotX, py - dotY) - dotR;
-      if (dDot < 1.5) {
+      if (dDot < 1.35) {
         const a = Math.max(0, Math.min(1, 0.85 - dDot));
         blendPixel(rgba, idx, accentR, accentG, accentB, a);
       }
     }
   }
 
-  return encodeRgbaPng(size, size, rgba);
+  return rgba;
+}
+
+function renderVeriqIconPng(size: number, maskable: boolean): Buffer {
+  return encodeRgbaPng(size, size, renderVeriqIconRgba(size, maskable));
+}
+
+function buildBmpDibEntry(size: number): Buffer {
+  const rgba = renderVeriqIconRgba(size, false);
+  const headerSize = 40;
+  const xorSize = size * size * 4;
+  const andRowBytes = Math.ceil(size / 32) * 4;
+  const andSize = andRowBytes * size;
+  const buf = Buffer.alloc(headerSize + xorSize + andSize);
+
+  buf.writeUInt32LE(headerSize, 0);
+  buf.writeInt32LE(size, 4);
+  buf.writeInt32LE(size * 2, 8);
+  buf.writeUInt16LE(1, 12);
+  buf.writeUInt16LE(32, 14);
+  buf.writeUInt32LE(0, 16);
+  buf.writeUInt32LE(xorSize, 20);
+
+  // Bottom-up BGRA rows
+  let outOffset = headerSize;
+  for (let y = size - 1; y >= 0; y--) {
+    for (let x = 0; x < size; x++) {
+      const srcIdx = (y * size + x) * 4;
+      buf[outOffset++] = rgba[srcIdx + 2]; // B
+      buf[outOffset++] = rgba[srcIdx + 1]; // G
+      buf[outOffset++] = rgba[srcIdx];     // R
+      buf[outOffset++] = rgba[srcIdx + 3]; // A
+    }
+  }
+  return buf;
+}
+
+export function getVeriqIcoBuffer(): Buffer {
+  const entries: Array<{ width: number; height: number; data: Buffer }> = [
+    { width: 32, height: 32, data: buildBmpDibEntry(32) },
+    { width: 48, height: 48, data: buildBmpDibEntry(48) },
+    { width: 256, height: 256, data: renderVeriqIconPng(256, false) },
+  ];
+
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+
+  const dir = Buffer.alloc(entries.length * 16);
+  let offset = 6 + dir.length;
+
+  entries.forEach((entry, idx) => {
+    const pos = idx * 16;
+    dir[pos] = entry.width >= 256 ? 0 : entry.width;
+    dir[pos + 1] = entry.height >= 256 ? 0 : entry.height;
+    dir[pos + 2] = 0;
+    dir[pos + 3] = 0;
+    dir.writeUInt16LE(1, pos + 4);
+    dir.writeUInt16LE(32, pos + 6);
+    dir.writeUInt32LE(entry.data.length, pos + 8);
+    dir.writeUInt32LE(offset, pos + 12);
+    offset += entry.data.length;
+  });
+
+  return Buffer.concat([header, dir, ...entries.map((e) => e.data)]);
 }
 
 const cachedAssets = {
@@ -188,8 +262,10 @@ export function getPwaPngIcon(kind: "192" | "512" | "maskable512" | "apple180"):
 export const PWA_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="96" fill="#131519"/>
   <rect x="44" y="44" width="424" height="424" rx="72" fill="#1f222a" stroke="#2e3340" stroke-width="6"/>
-  <path d="M168 206 L240 318 L352 186" fill="none" stroke="#e8eaef" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="332" cy="314" r="28" fill="#4ade80"/>
+  <path d="M137 188 L192 315 L248 188" fill="none" stroke="#e8eaef" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="311" cy="269" r="46" fill="none" stroke="#e8eaef" stroke-width="36"/>
+  <line x1="357" y1="226" x2="357" y2="366" stroke="#e8eaef" stroke-width="36" stroke-linecap="round"/>
+  <circle cx="379" cy="180" r="19" fill="#4ade80"/>
 </svg>
 `;
 
@@ -237,7 +313,7 @@ export const PWA_MANIFEST_JSON = JSON.stringify(
   2
 );
 
-export const PWA_SERVICE_WORKER_JS = `const CACHE_NAME = 'veriq-ide-v2';
+export const PWA_SERVICE_WORKER_JS = `const CACHE_NAME = 'veriq-ide-v3';
 const PRECACHE_URLS = [
   '/veriq.css',
   '/monaco/vs/editor/editor.main.css',
@@ -273,10 +349,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept or cache API calls so workspace files and AI reviews stay live
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first for HTML page navigations so latest active project/session renders
   if (req.mode === 'navigate' || url.pathname === '/') {
     event.respondWith(
       fetch(req)
@@ -292,7 +366,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for static Monaco bundle assets and PWA icons
   const isStaticAsset =
     url.pathname.startsWith('/monaco/vs/') ||
     PRECACHE_URLS.includes(url.pathname) ||

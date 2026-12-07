@@ -88,6 +88,18 @@ const DEFAULT_MODELS: ModelProfile[] = [
     builtIn: true,
   },
   {
+    id: "nvidia-nim",
+    name: "NVIDIA NIM (Open API)",
+    role: "Cloud Reasoning & Code Agent",
+    providerType: "openai-compatible",
+    modelId: "qwen/qwen2.5-coder-32b-instruct",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    envKeyVar: "NVIDIA_API_KEY",
+    temperature: 0.1,
+    systemInstructions: "",
+    builtIn: true,
+  },
+  {
     id: "local-openai-compat",
     name: "Local OpenAI-Compatible (LM Studio / vLLM)",
     role: "Local Endpoint Agent",
@@ -282,6 +294,7 @@ export class ModelRegistry {
       "GEMINI_API_KEY",
       "ANTHROPIC_API_KEY",
       "OPENAI_API_KEY",
+      "NVIDIA_API_KEY",
       "LOCAL_API_KEY",
     ]);
     for (const m of this.models.values()) {

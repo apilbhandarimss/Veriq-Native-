@@ -1,13 +1,13 @@
 {
   "name": "veriq-desktop",
   "version": "0.1.0",
-  "description": "Standalone Electron desktop shell for Veriq IDE (offline-first, Discord/VS Code style)",
+  "description": "Standalone Electron desktop shell for Veriq IDE (Windows, macOS & Linux offline workbench)",
   "author": "Veriq",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
-    "dist:installer": "electron-builder --win nsis --linux AppImage deb --mac dmg"
+    "dist:installer": "electron-builder --win nsis --linux AppImage deb --mac dmg zip"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -19,11 +19,13 @@
     "asar": true,
     "compression": "store",
     "directories": {
-      "output": "../dist-desktop"
+      "output": "../dist-desktop",
+      "buildResources": "build"
     },
     "files": [
       "main.cjs",
-      "preload.cjs"
+      "preload.cjs",
+      "build/**/*"
     ],
     "extraResources": [
       {
@@ -33,6 +35,7 @@
     ],
     "linux": {
       "target": ["AppImage"],
+      "icon": "build/icon.png",
       "category": "Development"
     },
     "win": {
@@ -44,10 +47,13 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Veriq IDE"
+      "shortcutName": "Veriq IDE",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "mac": {
-      "target": ["dmg"],
+      "target": ["dmg", "zip"],
+      "icon": "build/icon.png",
       "category": "public.app-category.developer-tools"
     }
   }
