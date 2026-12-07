@@ -29,7 +29,7 @@ export class SessionStore {
   private readonly storeFile: string;
   private data: WorkspaceSessionState;
 
-  constructor(cacheDir: string = ".veriq_cache") {
+  constructor(cacheDir: string = process.env.VERIQ_CACHE_DIR || ".veriq_cache") {
     this.storeFile = path.resolve(cacheDir, "session.json");
     this.data = structuredClone(DEFAULT_SESSION);
     this.load();

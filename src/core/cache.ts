@@ -12,7 +12,7 @@ export class CacheManager {
   private cacheFile: string;
   private cache: Map<string, CacheEntry> = new Map();
 
-  constructor(cacheDir: string = ".veriq_cache") {
+  constructor(cacheDir: string = process.env.VERIQ_CACHE_DIR || ".veriq_cache") {
     this.cacheDir = path.resolve(cacheDir);
     this.cacheFile = path.join(this.cacheDir, "findings_cache.json");
     this.load();

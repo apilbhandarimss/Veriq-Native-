@@ -141,7 +141,7 @@ export class ExtensionRegistry {
   private readonly storeFile: string;
   private extensions: Map<string, VeriqExtension> = new Map();
 
-  constructor(cacheDir: string = ".veriq_cache") {
+  constructor(cacheDir: string = process.env.VERIQ_CACHE_DIR || ".veriq_cache") {
     this.storeFile = path.resolve(cacheDir, "extensions.json");
     for (const ext of DEFAULT_EXTENSIONS) {
       this.extensions.set(ext.id, { ...ext });

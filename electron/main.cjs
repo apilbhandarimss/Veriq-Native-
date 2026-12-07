@@ -3,7 +3,9 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const ROOT_DIR = path.resolve(__dirname, "..");
+const ROOT_DIR = app.isPackaged
+  ? path.join(process.resourcesPath, "veriq-runtime")
+  : path.resolve(__dirname, "..");
 let mainWindow = null;
 let serverProc = null;
 
@@ -15,16 +17,21 @@ function startVeriqServer() {
 
     const cmd = useCompiled ? process.execPath : process.platform === "win32" ? "npx.cmd" : "npx";
     const args = useCompiled ? [distEntry] : ["tsx", tsEntry];
+    const cacheDir = app.isPackaged
+      ? path.join(app.getPath("userData"), ".veriq_cache")
+      : path.join(ROOT_DIR, ".veriq_cache");
     const env = {
       ...process.env,
       HOST: "127.0.0.1",
       PORT: process.env.VERIQ_DESKTOP_PORT || "0",
+      VERIQ_CACHE_DIR: cacheDir,
       ...(useCompiled ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     };
 
     serverProc = spawn(cmd, args, {
       cwd: ROOT_DIR,
       env,
+      shell: process.platform === "win32" && !useCompiled,
       stdio: ["ignore", "pipe", "pipe"],
     });
 

@@ -103,7 +103,7 @@ export class SettingsStore {
   private readonly storeFile: string;
   private data: WorkspaceSettings;
 
-  constructor(cacheDir: string = ".veriq_cache") {
+  constructor(cacheDir: string = process.env.VERIQ_CACHE_DIR || ".veriq_cache") {
     this.storeFile = path.resolve(cacheDir, "settings.json");
     this.data = structuredClone(DEFAULT_SETTINGS);
     this.load();

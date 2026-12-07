@@ -105,7 +105,7 @@ export class ModelRegistry {
   private readonly storeFile: string;
   private models: Map<string, ModelProfile> = new Map();
 
-  constructor(cacheDir: string = ".veriq_cache") {
+  constructor(cacheDir: string = process.env.VERIQ_CACHE_DIR || ".veriq_cache") {
     this.storeFile = path.resolve(cacheDir, "models.json");
     for (const m of DEFAULT_MODELS) {
       this.models.set(m.id, { ...m });

@@ -14,23 +14,26 @@
   "build": {
     "appId": "dev.veriq.ide",
     "productName": "Veriq",
+    "asar": true,
     "directories": {
       "output": "../dist-desktop"
     },
     "files": [
       "main.cjs",
-      "preload.cjs",
-      "../dist/**/*",
-      "../public/**/*",
-      "../demo_repo/**/*",
-      "../node_modules/**/*"
+      "preload.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": ".stage/veriq-runtime",
+        "to": "veriq-runtime"
+      }
     ],
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": ["AppImage"],
       "category": "Development"
     },
     "win": {
-      "target": ["nsis"]
+      "target": ["portable"]
     },
     "mac": {
       "target": ["dmg"],
